@@ -104,6 +104,55 @@ def fetch_series(ind: dict, key: str) -> list[list]:
     return rows
 
 
+TCMB_REPO_URL = ("https://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/temel+faaliyetler/"
+                 "para+politikasi/merkez+bankasi+faiz+oranlari/1+hafta+repo")
+TCMB_HOME_URL = "https://www.tcmb.gov.tr/"
+AYLAR = {"ocak": 1, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "haziran": 6, "temmuz": 7,
+         "ağustos": 8, "eylül": 9, "ekim": 10, "kasım": 11, "aralık": 12}
+
+
+def http_text(url: str, timeout: int = 40) -> str:
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+        "Accept-Language": "tr-TR,tr;q=0.9"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", errors="replace")
+
+
+def fetch_policy_decisions() -> list[list]:
+    """TCMB'nin resmî '1 Hafta Repo' tablosundan tüm PPK kararlarını okur: [[tarih, oran], ...]."""
+    html = http_text(TCMB_REPO_URL)
+    rows = re.findall(r"(\d{2})\.(\d{2})\.(\d{4})\s*</td>\s*<td[^>]*>\s*[^<]*?\s*</td>\s*<td[^>]*>\s*([\d.,]+)", html)
+    out = sorted({f"{y}-{m}-{d}": float(v.replace(",", ".")) for d, m, y, v in rows}.items())
+    if len(out) < 10:
+        raise RuntimeError("TCMB faiz tablosu okunamadı")
+    return [list(x) for x in out]
+
+
+def fetch_next_meeting() -> str | None:
+    """TCMB ana sayfasındaki 'Sonraki Toplantı Tarihi' bilgisini ISO tarih olarak döndürür."""
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", http_text(TCMB_HOME_URL)))
+    m = re.search(r"Sonraki Toplant\S* Tarihi\s*:?\s*(\d{1,2})\s+(\S+)\s+(\d{4})", text)
+    if not m or m[2].lower() not in AYLAR:
+        return None
+    return f"{m[3]}-{AYLAR[m[2].lower()]:02d}-{int(m[1]):02d}"
+
+
+def decisions_to_monthly(dec: list[list]) -> list[list]:
+    """Karar listesini aylık basamak serisine çevirir (her ay için ay sonunda geçerli oran; içinde bulunulan ay için bugünkü oran)."""
+    today = datetime.now(TZ).date()
+    y, m = int(dec[0][0][:4]), int(dec[0][0][5:7])
+    out = []
+    while (y, m) <= (today.year, today.month):
+        nxt = date(y + (m == 12), m % 12 + 1, 1)
+        cutoff = min(nxt - timedelta(days=1), today).isoformat()
+        rate = [r for d, r in dec if d <= cutoff]
+        if rate:
+            out.append([f"{y}-{m:02d}-01", rate[-1]])
+        y, m = nxt.year, nxt.month
+    return out
+
+
 def merge_manual(rows: list[list], manual: list[dict]) -> list[list]:
     """PPK kararı gibi elle girilen değerleri aylık seriye ekler (daha yeniyse)."""
     if not manual:
@@ -221,12 +270,29 @@ def main() -> int:
     inds = cfg["indicators"]
     raw: dict[str, list[list]] = {}
     errors: dict[str, str] = {}
+    policy_info: dict = {}
+    try:
+        nm = fetch_next_meeting()
+        if nm:
+            policy_info["next_meeting"] = nm
+    except Exception as e:
+        log(f"     sonraki PPK tarihi okunamadı: {e}")
 
     for ind in inds:
         if ind.get("derived"):
             continue
         try:
-            rows = fetch_series(ind, key)
+            rows = None
+            if ind.get("tcmb_policy"):
+                try:
+                    dec = fetch_policy_decisions()
+                    rows = decisions_to_monthly(dec)
+                    policy_info["decision"] = {"date": dec[-1][0], "rate": dec[-1][1], "change": round(dec[-1][1] - dec[-2][1], 4)}
+                    log(f"     politika faizi TCMB tablosundan alındı (son karar {dec[-1]})")
+                except Exception as e:
+                    log(f"     TCMB faiz tablosu okunamadı ({e}); EVDS aylık serisi kullanılıyor")
+            if rows is None:
+                rows = fetch_series(ind, key)
             if ind.get("manual_override"):
                 rows = merge_manual(rows, manual.get(ind["manual_override"], []))
             raw[ind["id"]] = rows
@@ -266,11 +332,17 @@ def main() -> int:
             (OUT / "series" / f"{ind['id']}.json").write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
             exp = raw.get(ind["expectation"]) if ind.get("expectation") else None
             latest[ind["id"]] = {**meta, **summarize(ind, rows, exp), "stale": False}
+            if ind.get("tcmb_policy") and policy_info:
+                latest[ind["id"]].update(policy_info)
         elif ind["id"] in prev_latest:
             latest[ind["id"]] = {**prev_latest[ind["id"]], "stale": True}
 
     groups = {i["datagroup"] for i in inds if i.get("datagroup")}
     calendar = fetch_calendar(key, groups)
+    if policy_info.get("next_meeting"):
+        calendar.append({"tarih": policy_info["next_meeting"] + " 14:00", "ad": "PPK faiz kararı", "donem": "Para Politikası Kurulu",
+                         "datagroup": "ppk", "panelde": True})
+        calendar.sort(key=lambda x: x["tarih"])
 
     now = datetime.now(TZ).isoformat(timespec="minutes")
     payload = {"updated": now, "sections": cfg["sections"], "indicators": latest, "calendar": calendar, "errors": errors}
