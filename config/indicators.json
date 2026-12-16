@@ -1,0 +1,55 @@
+{
+  "_aciklama": "Veri sözlüğü. Her gösterge bir EVDS serisi + formül. Kodlar EVDS 3 (evds3.tcmb.gov.tr) üzerinden 16.12.2026'da doğrulandı. formula: 0=düzey, 1=önceki döneme göre %, 3=yıllık %, 8=12 aylık hareketli toplam. good: 'up' artış olumlu, 'down' düşüş olumlu, null nötr.",
+  "sections": [
+    {"id": "manset",    "title": "Manşet"},
+    {"id": "enflasyon", "title": "Enflasyon ve fiyatlar"},
+    {"id": "faiz",      "title": "Para politikası ve faiz"},
+    {"id": "dis",       "title": "Döviz ve dış denge"},
+    {"id": "kamu",      "title": "Kamu maliyesi"},
+    {"id": "reel",      "title": "Büyüme, istihdam ve öncü göstergeler"},
+    {"id": "kuresel",   "title": "Küresel"}
+  ],
+  "indicators": [
+    {"id": "tufe_yillik", "section": "manset", "hero": true, "title": "Yıllık TÜFE", "code": "TP.TUKFIY2025.GENEL", "datagroup": "bie_tukfiy2025", "formula": 3, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TÜİK"},
+    {"id": "politika", "section": "manset", "title": "TCMB politika faizi", "code": "TP.BISPOLFAIZ.TUR", "datagroup": "bie_bispolfaiz", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": null, "source": "TCMB (BIS derlemesi)", "manual_override": "politika", "note": "Aylık seri ay sonu değeridir. PPK kararından sonra config/manual.json'a girilen değer daha yeniyse o gösterilir."},
+    {"id": "reel_faiz", "section": "manset", "title": "Reel politika faizi (ex-ante)", "derived": "real_rate", "inputs": ["politika", "beklenti_pka12"], "freq": "M", "unit": "puan", "decimals": 2, "good": null, "source": "Hesaplanan: politika faizi − 12 ay sonrası TÜFE beklentisi (PKA)", "note": "Basit fark: politika faizi eksi piyasa katılımcılarının 12 ay sonrası enflasyon beklentisi."},
+    {"id": "usdtry", "section": "manset", "title": "USD/TL", "code": "TP.DK.USD.A.YTL", "datagroup": "bie_dkdovytl", "formula": 0, "freq": "D", "unit": "TL", "decimals": 4, "good": null, "source": "TCMB gösterge kuru (döviz alış)"},
+    {"id": "cari_12a", "section": "manset", "title": "Cari denge (12 aylık)", "code": "TP.ODEAYRSUNUM6.Q1", "datagroup": "bie_odeayrsunum6", "formula": 8, "freq": "M", "unit": "milyar $", "scale": 0.001, "decimals": 1, "good": "up", "source": "TCMB ödemeler dengesi"},
+
+    {"id": "tufe_aylik", "section": "enflasyon", "title": "Aylık TÜFE", "code": "TP.TUKFIY2025.GENEL", "datagroup": "bie_tukfiy2025", "formula": 1, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TÜİK", "expectation": "beklenti_cari_ay"},
+    {"id": "cekirdek_b", "section": "enflasyon", "title": "Çekirdek TÜFE (B), yıllık", "code": "TP.FE25.OKTG03", "datagroup": "bie_oktug2025", "formula": 3, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TÜİK"},
+    {"id": "cekirdek_c", "section": "enflasyon", "title": "Çekirdek TÜFE (C), yıllık", "code": "TP.FE25.OKTG04", "datagroup": "bie_oktug2025", "formula": 3, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TÜİK"},
+    {"id": "yiufe", "section": "enflasyon", "title": "Yİ-ÜFE, yıllık", "code": "TP.TUFE1YI.T1", "datagroup": "bie_tufe1yi", "formula": 3, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TÜİK"},
+    {"id": "beklenti_pka12", "section": "enflasyon", "title": "12 ay sonrası TÜFE beklentisi (piyasa)", "code": "TP.PKAUO.S01.E.U", "datagroup": "bie_pkauo", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TCMB Piyasa Katılımcıları Anketi"},
+    {"id": "beklenti_hane12", "section": "enflasyon", "title": "12 ay sonrası TÜFE beklentisi (hanehalkı)", "code": "TP.ENFBEK.HBA12ENF", "datagroup": "bie_enfbek", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": "down", "source": "TCMB Sektörel Enflasyon Beklentileri"},
+    {"id": "beklenti_cari_ay", "section": null, "title": "Cari ay aylık TÜFE beklentisi", "code": "TP.PKAUO.S01.A.U", "datagroup": "bie_pkauo", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": null, "source": "TCMB Piyasa Katılımcıları Anketi", "hidden": true},
+
+    {"id": "aofm", "section": "faiz", "title": "Ağırlıklı ort. fonlama maliyeti", "code": "TP.APIFON4", "datagroup": "bie_apifon", "formula": 0, "freq": "D", "unit": "%", "decimals": 2, "good": null, "source": "TCMB"},
+    {"id": "mevduat_tl", "section": "faiz", "title": "TL mevduat faizi (akım, toplam)", "code": "TP.TRY.MT06", "datagroup": "bie_mt100h", "formula": 0, "freq": "W", "unit": "%", "decimals": 2, "good": null, "source": "TCMB"},
+    {"id": "ticari_kredi", "section": "faiz", "title": "Ticari kredi faizi (KMH ve kart hariç)", "code": "TP.KTF18", "datagroup": "bie_kt100h", "formula": 0, "freq": "W", "unit": "%", "decimals": 2, "good": null, "source": "TCMB"},
+    {"id": "tuketici_kredi", "section": "faiz", "title": "Tüketici kredisi faizi", "code": "TP.KTFTUK", "datagroup": "bie_kt100h", "formula": 0, "freq": "W", "unit": "%", "decimals": 2, "good": null, "source": "TCMB"},
+
+    {"id": "eurtry", "section": "dis", "title": "EUR/TL", "code": "TP.DK.EUR.A.YTL", "datagroup": "bie_dkdovytl", "formula": 0, "freq": "D", "unit": "TL", "decimals": 4, "good": null, "source": "TCMB gösterge kuru"},
+    {"id": "rek", "section": "dis", "title": "Reel efektif kur (TÜFE bazlı)", "code": "TP.RK.T1.Y", "datagroup": "bie_rktufey", "formula": 0, "freq": "M", "unit": "endeks", "decimals": 2, "good": null, "source": "TCMB", "note": "2025=100. Artış TL'nin reel değerlenmesi demektir."},
+    {"id": "rezerv", "section": "dis", "title": "TCMB brüt rezervleri", "code": "TP.AB.TOPLAM", "datagroup": "bie_abres2", "formula": 0, "freq": "W", "unit": "milyar $", "scale": 0.001, "decimals": 1, "good": "up", "source": "TCMB", "note": "Brüt rezerv (altın + döviz). Net ve swap hariç net rezerv TCMB tarafından doğrudan yayımlanmaz; analitik bilançodan hesaplanır."},
+    {"id": "dyy_12a", "section": "dis", "title": "Doğrudan yatırımlar, net (12 aylık)", "code": "TP.ODEAYRSUNUM6.Q102", "datagroup": "bie_odeayrsunum6", "formula": 8, "freq": "M", "unit": "milyar $", "scale": 0.001, "decimals": 1, "good": null, "source": "TCMB ödemeler dengesi", "note": "Finans hesabı kalemi: net varlık edinimi − net yükümlülük oluşumu. Negatif değer net yabancı sermaye girişi anlamına gelir."},
+    {"id": "yabanci_hisse", "section": "dis", "title": "Yabancıların hisse işlemleri (haftalık net)", "code": "TP.MKNETHAR.M7", "datagroup": "bie_mknethar", "formula": 0, "freq": "W", "unit": "milyon $", "decimals": 0, "good": "up", "source": "TCMB menkul kıymet istatistikleri", "roll": 4},
+    {"id": "yabanci_dibs", "section": "dis", "title": "Yabancıların DİBS işlemleri (haftalık net)", "code": "TP.MKNETHAR.M8", "datagroup": "bie_mknethar", "formula": 0, "freq": "W", "unit": "milyon $", "decimals": 0, "good": "up", "source": "TCMB menkul kıymet istatistikleri", "roll": 4},
+    {"id": "kv_dis_borc", "section": "dis", "title": "Kısa vadeli dış borç stoku", "code": "TP.KISAVADEBORC.1", "datagroup": "bie_kisavadeborc", "formula": 0, "freq": "M", "unit": "milyar $", "scale": 0.001, "decimals": 1, "good": "down", "source": "TCMB"},
+
+    {"id": "butce_12a", "section": "kamu", "title": "Genel bütçe dengesi (12 aylık)", "code": "TP.KB.GEN35", "datagroup": "bie_kbgen", "formula": 8, "freq": "M", "unit": "milyar TL", "scale": 0.001, "decimals": 0, "good": "up", "source": "Hazine ve Maliye Bakanlığı", "unit_check": "Ham birimin milyon TL olduğu varsayıldı; ilk çalıştırmada doğrulanacak."},
+    {"id": "faizdisi_12a", "section": "kamu", "title": "Faiz dışı denge (12 aylık)", "code": "TP.KB.GEN34", "datagroup": "bie_kbgen", "formula": 8, "freq": "M", "unit": "milyar TL", "scale": 0.001, "decimals": 0, "good": "up", "source": "Hazine ve Maliye Bakanlığı", "unit_check": "Ham birimin milyon TL olduğu varsayıldı; ilk çalıştırmada doğrulanacak."},
+    {"id": "ic_borc", "section": "kamu", "title": "Merkezi yönetim iç borç stoku", "code": "TP.KB.A09", "datagroup": "bie_kbicborc", "formula": 0, "freq": "M", "unit": "milyar TL", "scale": 0.001, "decimals": 0, "good": null, "source": "Hazine ve Maliye Bakanlığı", "unit_check": "Ham birimin milyon TL olduğu varsayıldı; ilk çalıştırmada doğrulanacak."},
+
+    {"id": "gsyh", "section": "reel", "title": "GSYH büyümesi (yıllık, zincirlenmiş hacim)", "code": "TP.GSYIH20.CY.B1GQ", "datagroup": "bie_gsyhhrczinc", "formula": 3, "freq": "Q", "unit": "%", "decimals": 1, "good": "up", "source": "TÜİK"},
+    {"id": "sanayi", "section": "reel", "title": "Sanayi üretimi (yıllık, takvim etkisinden arındırılmış)", "code": "TP.TSANAYTKVM2021.BCD", "datagroup": "bie_tsanaytkvm2021", "formula": 3, "freq": "M", "unit": "%", "decimals": 1, "good": "up", "source": "TÜİK"},
+    {"id": "issizlik", "section": "reel", "title": "İşsizlik oranı (MA)", "code": "TP.MEA.TOPLAM.TIG08", "datagroup": "bie_tisguc", "formula": 0, "freq": "M", "unit": "%", "decimals": 1, "good": "down", "source": "TÜİK", "note": "Atıl işgücü oranı EVDS'de yok; TÜİK SDMX servisinden ikinci aşamada eklenecek."},
+    {"id": "kko", "section": "reel", "title": "Kapasite kullanım oranı (MA)", "code": "TP.KKO.MA", "datagroup": "bie_kkoisma", "formula": 0, "freq": "M", "unit": "%", "decimals": 1, "good": "up", "source": "TCMB"},
+    {"id": "rkge", "section": "reel", "title": "Reel Kesim Güven Endeksi (MA)", "code": "TP.GY1.N2.MA", "datagroup": "bie_rkgema", "formula": 0, "freq": "M", "unit": "endeks", "decimals": 1, "good": "up", "source": "TCMB", "note": "100 eşik değeri: üzeri iyimserlik, altı kötümserlik."},
+    {"id": "tuketici_guven", "section": "reel", "title": "Tüketici güven endeksi", "code": "TP.TG2.Y01", "datagroup": "bie_mbgven2", "formula": 0, "freq": "M", "unit": "endeks", "decimals": 1, "good": "up", "source": "TÜİK, TCMB"},
+
+    {"id": "brent", "section": "kuresel", "title": "Brent petrol", "code": "TP.BRENTPETROL.EUBP", "datagroup": "bie_brentpetrol", "formula": 0, "freq": "D", "unit": "$/varil", "decimals": 2, "good": null, "source": "EVDS (ABD EIA verisi)"},
+    {"id": "fed", "section": "kuresel", "title": "Fed politika faizi", "code": "TP.BISPOLFAIZ.USA", "datagroup": "bie_bispolfaiz", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": null, "source": "BIS (EVDS üzerinden)"},
+    {"id": "ecb", "section": "kuresel", "title": "ECB politika faizi", "code": "TP.BISPOLFAIZ.XM", "datagroup": "bie_bispolfaiz", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": null, "source": "BIS (EVDS üzerinden)"}
+  ]
+}
