@@ -2,7 +2,7 @@
 
 Resmî verilerle (TCMB EVDS 3) her gün kendiliğinden güncellenen, ücretsiz bir makroekonomik gösterge paneli.
 
-- **Veri:** TCMB EVDS 3 web servisi. TÜİK, HMB ve BIS serileri de EVDS üzerinden alınır.
+- **Veri:** TCMB EVDS 3 web servisi. TÜİK, HMB ve BIS serileri de EVDS üzerinden alınır. Politika faizi kararları ve bir sonraki PPK tarihi TCMB'nin resmî sitesinden okunur.
 - **Güncelleme:** GitHub Actions, iş günlerinde günde iki kez ve cuma akşamı bir kez daha.
 - **Yayın:** GitHub Pages (`docs/` klasörü).
 - **Maliyet:** 0 TL. Ek Python paketi gerekmez.
@@ -11,7 +11,7 @@ Resmî verilerle (TCMB EVDS 3) her gün kendiliğinden güncellenen, ücretsiz b
 
 ```
 config/indicators.json   Veri sözlüğü: göstergeler, EVDS kodları, formüller, birimler
-config/manual.json       Elle girilen değerler (PPK sonrası politika faizi)
+config/manual.json       İsteğe bağlı elle düzeltmeler (normalde boş kalır)
 scripts/fetch_evds.py    Veri çekici
 scripts/make_sample.py   Tasarım denemesi için sentetik veri üretici
 docs/index.html          Panel
@@ -29,15 +29,12 @@ docs/data/               Çekilen veriler (iş akışı yazar; git geçmişi rev
 
 ## Bakım
 
-- **PPK kararı:** EVDS'deki politika faizi serisi aylıktır. Karar günü `config/manual.json` dosyasına şunu ekle:
-  `"politika": [{"tarih": "2027-01-22", "oran": 37.0}]`
-- **Yeni gösterge:** `config/indicators.json` dosyasına bir satır ekle. Seri kodunu bulmak için EVDS 3'te seriyi aç; kod, sayfa adresinde ve seri bilgisinde yer alır.
+Elle yapılması gereken düzenli bir iş yok.
+
+- **Politika faizi:** Her çalıştırmada TCMB'nin "1 Hafta Repo" tablosundan okunur. Sonraki PPK tarihi TCMB ana sayfasından alınır ve takvim şeridine eklenir. TCMB sayfasına ulaşılamazsa EVDS'deki aylık seri (BIS derlemesi) yedek olarak kullanılır.
+- **Yeni gösterge:** `config/indicators.json` dosyasına bir satır ekle. Seri kodunu bulmak için EVDS 3'te seriyi aç; kod, seri bilgisinde yer alır.
 - **Hata takibi:** Panelin üst köşesi güncellenemeyen serileri gösterir. Ayrıntılar `docs/data/runs.json` dosyasında ve Actions günlüklerinde bulunur. Bir seri çekilemezse paneldeki son değeri korunur ve kartta "eski veri" etiketi görünür.
-
-## İlk çalıştırmada kontrol edilecekler
-
-- `butce_12a`, `faizdisi_12a`, `ic_borc`: ham birimin **milyon TL** olduğu varsayıldı. Değerler 1.000 kat büyük ya da küçük görünürse ilgili satırdaki `scale` değerini düzelt.
-- Formüllü isteklerde EVDS'nin sütun adını nasıl döndürdüğü kodda esnek biçimde ele alınıyor. Yine de bir seri "boş döndü" hatası verirse Actions günlüğüne bak.
+- **Birimler:** HMB serileri (bütçe, iç borç) EVDS'de bin TL olarak gelir; panelde milyar TL gösterilir.
 
 ## Bilinen sınırlar ve sonraki adımlar
 
