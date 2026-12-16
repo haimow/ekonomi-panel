@@ -186,6 +186,20 @@ def real_rate(a: list[list], b: list[list]) -> list[list]:
     return out
 
 
+def avg12(monthly: list[list]) -> list[list]:
+    """Aylık % değişimden endeks kurar; son 12 ay ortalamasının önceki 12 aya göre % değişimi (TÜİK yöntemi)."""
+    lv, x = [], 100.0
+    for d, v in monthly:
+        x *= 1 + v / 100
+        lv.append((d, x))
+    out = []
+    for i in range(23, len(lv)):
+        a = sum(v for _, v in lv[i - 11 : i + 1]) / 12
+        b = sum(v for _, v in lv[i - 23 : i - 11]) / 12
+        out.append([lv[i][0], round((a / b - 1) * 100, 4)])
+    return out
+
+
 def rolling_sum(rows: list[list], n: int) -> list[list]:
     out = []
     for i in range(n - 1, len(rows)):
@@ -317,6 +331,12 @@ def main() -> int:
                 raw[ind["id"]] = real_rate(a, b)
             else:
                 errors[ind["id"]] = "girdi serisi eksik"
+        elif ind.get("derived") == "avg12":
+            src = raw.get(ind["inputs"][0])
+            if src and len(src) >= 24:
+                raw[ind["id"]] = avg12(src)
+            else:
+                errors[ind["id"]] = "girdi serisi eksik"
 
     if args.check:
         return 1 if errors else 0
@@ -334,7 +354,7 @@ def main() -> int:
 
     latest = {}
     for ind in inds:
-        meta = {k: ind.get(k) for k in ("id", "section", "title", "unit", "decimals", "good", "source", "note", "freq", "code", "formula", "hero", "hidden")}
+        meta = {k: ind.get(k) for k in ("id", "section", "title", "unit", "decimals", "good", "source", "note", "freq", "code", "formula", "hero", "hidden", "also", "alt_title")}
         rows = raw.get(ind["id"])
         if rows:
             (OUT / "series" / f"{ind['id']}.json").write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")

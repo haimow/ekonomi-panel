@@ -180,6 +180,7 @@ let DATA = null, SERIES_CACHE = {};
 
 // ---------- tema ----------
 const themeKey = "panel-theme";
+document.documentElement.dataset.theme = "dark"; // varsayılan: koyu tema
 try { const t = localStorage.getItem(themeKey); if (t) document.documentElement.dataset.theme = t; } catch(e) {}
 function toggleTheme(){
   const cur = document.documentElement.dataset.theme ||
@@ -257,7 +258,7 @@ function card(ind){
   const unit = ind.unit === "TL" || ind.unit === "endeks" ? (ind.unit === "TL" ? "TL" : "") : ind.unit;
 
   if (ind.hero) {
-    const m = DATA.indicators.tufe_aylik, c = DATA.indicators.cekirdek_c, b = DATA.indicators.beklenti_pka12;
+    const m = DATA.indicators.tufe_aylik, c = DATA.indicators.tufe_ort12, b = DATA.indicators.beklenti_pka12;
     return `<div class="card hero" data-id="${ind.id}" role="button" tabindex="0" aria-pressed="false" aria-label="${ind.title}: geçmişi görmek için çevir"><div class="flip"><div class="face front">
       <div class="lbl">${ind.title} · <span style="color:var(--ink-3)">${period(ld, ind.freq)}</span></div>
       <div class="valrow"><span class="val">${fmt(lv, 2)}</span><span class="unit">%</span></div>
@@ -265,7 +266,7 @@ function card(ind){
       ${sparkline(ind.spark, 600, 120, {area:true})}
       <div class="hero-sub">
         <div>Aylık TÜFE<b>${m ? fmt(m.last[1],2)+"%" : "–"}</b>${m && m.expectation ? `beklenti ${fmt(m.expectation.value,2)}% ${deltaEl(m, m.expectation.surprise)}` : ""}</div>
-        <div>Çekirdek C (yıllık)<b>${c ? fmt(c.last[1],2)+"%" : "–"}</b>${c && c.prev ? deltaEl(c, c.last[1]-c.prev[1]) : ""}</div>
+        <div>12 aylık ortalama (kira)<b>${c ? fmt(c.last[1],2)+"%" : "–"}</b>${c && c.prev ? deltaEl(c, c.last[1]-c.prev[1]) : ""}</div>
         <div>12 ay sonrası beklenti<b>${b ? fmt(b.last[1],2)+"%" : "–"}</b>piyasa katılımcıları</div>
       </div>
       <span class="flipme">↻ geçmiş</span>
@@ -305,7 +306,11 @@ function render(){
 
   // bölümler
   const byS = {};
-  Object.values(DATA.indicators).forEach(i => { if (!i.hidden && i.section) (byS[i.section] ||= []).push(i); });
+  Object.values(DATA.indicators).forEach(i => {
+    if (i.hidden || !i.section) return;
+    (byS[i.section] ||= []).push(i);
+    (i.also || []).forEach(s => (byS[s] ||= []).push({...i, hero: false, title: i.alt_title || i.title}));
+  });
   const secs = DATA.sections.filter(s => byS[s.id]);
   const KISA = {manset:"Manşet", enflasyon:"Enflasyon", faiz:"Faiz", dis:"Döviz ve dış denge", kamu:"Kamu maliyesi", reel:"Büyüme ve istihdam", kuresel:"Küresel"};
   document.getElementById("navin").innerHTML =
