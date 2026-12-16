@@ -200,16 +200,46 @@ def avg12(monthly: list[list]) -> list[list]:
     return out
 
 
-def ons_from_gram(gram: list[list], usd: list[list]) -> list[list]:
-    """Aylık gram altın (TL) ve günlük USD/TL'den ons fiyatı ($): gram × 31,1035 ÷ aylık ortalama kur."""
-    by_m: dict[str, list[float]] = {}
-    for d, v in usd:
-        by_m.setdefault(d[:7], []).append(v)
-    out = []
-    for d, g in gram:
-        k = by_m.get(d[:7])
-        if k:
-            out.append([d, round(g * 31.1035 / (sum(k) / len(k)), 2)])
+def fetch_gold() -> list[list]:
+    """Günlük ons altın ($). Önce Yahoo Finance (GC=F), olmazsa Stooq (XAU/USD)."""
+    hdr = {"User-Agent": "Mozilla/5.0 (ekonomi-panel)", "Accept": "*/*"}
+    try:
+        req = urllib.request.Request("https://query1.finance.yahoo.com/v8/finance/chart/GC=F?range=3y&interval=1d", headers=hdr)
+        with urllib.request.urlopen(req, timeout=40) as r:
+            res = json.loads(r.read().decode("utf-8"))["chart"]["result"][0]
+        ts, cl = res["timestamp"], res["indicators"]["quote"][0]["close"]
+        rows = {}
+        for t, c in zip(ts, cl):
+            if c:
+                rows[datetime.fromtimestamp(t, TZ).date().isoformat()] = round(c, 2)
+        if len(rows) > 100:
+            return sorted([d, v] for d, v in rows.items())
+        raise RuntimeError("Yahoo verisi eksik")
+    except Exception as e:
+        log(f"     Yahoo altın okunamadı ({e}); Stooq deneniyor")
+    req = urllib.request.Request("https://stooq.com/q/d/l/?s=xauusd&i=d", headers=hdr)
+    with urllib.request.urlopen(req, timeout=40) as r:
+        lines = r.read().decode("utf-8").strip().splitlines()
+    start = (date.today() - timedelta(days=365 * 3)).isoformat()
+    rows = []
+    for ln in lines[1:]:
+        p = ln.split(",")
+        if len(p) >= 5 and p[0] >= start:
+            rows.append([p[0], round(float(p[4]), 2)])
+    if not rows:
+        raise RuntimeError("altın verisi alınamadı")
+    return rows
+
+
+def gram_from_ons(ons: list[list], usd: list[list]) -> list[list]:
+    """Her gün için o güne kadarki son TCMB USD/TL kuruyla gram has altın (TL)."""
+    out, j, last = [], 0, None
+    for d, v in ons:
+        while j < len(usd) and usd[j][0] <= d:
+            last = usd[j][1]
+            j += 1
+        if last:
+            out.append([d, round(v * last / 31.1035, 2)])
     return out
 
 
@@ -326,12 +356,14 @@ def main() -> int:
                     log(f"     politika faizi TCMB tablosundan alındı (son karar {dec[-1]})")
                 except Exception as e:
                     log(f"     TCMB faiz tablosu okunamadı ({e}); EVDS aylık serisi kullanılıyor")
+            if rows is None and ind.get("market") == "gold":
+                rows = fetch_gold()
             if rows is None:
                 rows = fetch_series(ind, key)
             if ind.get("manual_override"):
                 rows = merge_manual(rows, manual.get(ind["manual_override"], []))
             raw[ind["id"]] = rows
-            log(f"OK   {ind['id']:<16} {ind['code']:<24} son={rows[-1]}  n={len(rows)}")
+            log(f"OK   {ind['id']:<16} {ind.get('code', ind.get('market', '')):<24} son={rows[-1]}  n={len(rows)}")
         except Exception as e:
             errors[ind["id"]] = str(e)
             log(f"HATA {ind['id']:<16} {ind.get('code','')}: {e}")
@@ -344,11 +376,17 @@ def main() -> int:
                 raw[ind["id"]] = real_rate(a, b)
             else:
                 errors[ind["id"]] = "girdi serisi eksik"
-        elif ind.get("derived") == "ons":
-            g, u = (raw.get(x) for x in ind["inputs"])
-            rows = ons_from_gram(g, u) if g and u else []
+        elif ind.get("derived") == "gram":
+            o, u = (raw.get(x) for x in ind["inputs"])
+            rows = gram_from_ons(o, u) if o and u else []
             if rows:
                 raw[ind["id"]] = rows
+            else:
+                errors[ind["id"]] = "girdi serisi eksik"
+        elif ind.get("derived") == "tam":
+            g = raw.get(ind["inputs"][0])
+            if g:
+                raw[ind["id"]] = [[d, round(v * 7.016 * 0.916, 2)] for d, v in g]
             else:
                 errors[ind["id"]] = "girdi serisi eksik"
         elif ind.get("derived") == "avg12":
