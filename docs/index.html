@@ -96,6 +96,11 @@ section h2::after{content:"";flex:1;height:1px;background:var(--grid)}
 .back{position:absolute;inset:0;transform:rotateY(180deg);padding:11px 12px 9px;display:flex;flex-direction:column;gap:6px;overflow:hidden;cursor:default}
 .card:hover .face{border-color:var(--accent)}
 .card:focus-visible .face{outline:2px solid var(--accent);outline-offset:2px}
+.card .drag{position:absolute;top:8px;right:32px;z-index:3;padding:4px 6px;font-size:13px;line-height:1;color:var(--ink-3);cursor:grab;opacity:0;transition:opacity .15s;touch-action:none;user-select:none}
+.card:hover .drag,.card .drag:focus-visible{opacity:1}
+@media (hover:none){.card .drag{opacity:.7}}
+.card.sira-hayalet{opacity:.35}
+.card.sira-secili{box-shadow:0 12px 40px rgba(0,0,0,.45);border-radius:12px}
 .card .flipme{position:absolute;bottom:10px;right:12px;font-size:10.5px;color:var(--ink-3);opacity:0;transition:opacity .15s}
 .card:hover .flipme{opacity:1}
 .bk-h{display:flex;align-items:center;gap:8px}
@@ -172,6 +177,7 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
   </footer>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script>
 (() => {
 "use strict";
@@ -182,6 +188,8 @@ const FREQ = {D:"Günlük",W:"Haftalık",M:"Aylık",Q:"Çeyreklik"};
 let DATA = null, SERIES_CACHE = {};
 
 // ---------- tema ----------
+const SIRA_KEY = "panel-sira";
+function siraOku(){ try { return JSON.parse(localStorage.getItem(SIRA_KEY) || "null"); } catch(e) { return null; } }
 const themeKey = "panel-theme";
 document.documentElement.dataset.theme = "dark"; // varsayılan: koyu tema
 try { const t = localStorage.getItem(themeKey); if (t) document.documentElement.dataset.theme = t; } catch(e) {}
@@ -272,7 +280,7 @@ function card(ind){
         <div>12 aylık ortalama (kira)<b>${c ? fmt(c.last[1],2)+"%" : "–"}</b>${c && c.prev ? deltaEl(c, c.last[1]-c.prev[1]) : ""}</div>
         <div>12 ay sonrası beklenti<b>${b ? fmt(b.last[1],2)+"%" : "–"}</b>piyasa katılımcıları</div>
       </div>
-      <span class="flipme">↻ geçmiş</span>
+      <span class="flipme">↻ geçmiş</span><span class="drag" title="Sürükleyerek taşı" aria-hidden="true">⠿</span>
     </div><div class="face back" aria-hidden="true"></div></div></div>`;
   }
   return `<div class="card" data-id="${ind.id}" role="button" tabindex="0" aria-pressed="false" aria-label="${ind.title}: geçmişi görmek için çevir"><div class="flip"><div class="face front">
@@ -283,7 +291,7 @@ function card(ind){
     ${extra}
     ${sparkline(ind.spark, 240, 40)}
     ${meter}
-    <span class="flipme">↻ geçmiş</span>
+    <span class="flipme">↻ geçmiş</span><span class="drag" title="Sürükleyerek taşı" aria-hidden="true">⠿</span>
   </div><div class="face back" aria-hidden="true"></div></div></div>`;
 }
 
@@ -295,7 +303,9 @@ function render(){
     ${DATA.sample ? `<span class="pill sample" title="Önizleme için üretilmiş sentetik veriler">ÖRNEK VERİ · gerçek değildir</span>` : ""}
     <span class="pill"><span class="dot ${errs.length ? "err" : ""}"></span>Güncelleme: ${up.toLocaleString("tr-TR",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}</span>
     ${errs.length ? `<span class="pill" title="${errs.join(", ")}">${errs.length} seri güncellenemedi</span>` : ""}
+    ${siraOku() ? `<button class="iconbtn" id="siraBtn" title="Kartları varsayılan sıraya döndür">Sıralamayı sıfırla</button>` : ""}
     <button class="iconbtn" id="themeBtn" aria-label="Açık/koyu tema">Tema: açık/koyu</button>`;
+  const sb = document.getElementById("siraBtn"); if (sb) sb.onclick = () => { try { localStorage.removeItem(SIRA_KEY); } catch(e) {} render(); };
   document.getElementById("themeBtn").onclick = toggleTheme;
 
   // takvim
@@ -314,6 +324,8 @@ function render(){
     (byS[i.section] ||= []).push(i);
     (i.also || []).forEach(s => (byS[s] ||= []).push({...i, hero: false, title: i.alt_title || i.title}));
   });
+  const sira = siraOku() || {};
+  Object.keys(byS).forEach(k => { const o = sira[k]; if (!o) return; const ix = id => { const i = o.indexOf(id); return i < 0 ? 1e6 : i; }; byS[k] = byS[k].map((x, n) => [x, n]).sort((a, b) => (ix(a[0].id) - ix(b[0].id)) || (a[1] - b[1])).map(x => x[0]); });
   const secs = DATA.sections.filter(s => byS[s.id]);
   const KISA = {manset:"Manşet", enflasyon:"Enflasyon", faiz:"Faiz", dis:"Döviz ve dış denge", kamu:"Kamu maliyesi", reel:"Büyüme ve istihdam", kuresel:"Küresel"};
   document.getElementById("navin").innerHTML =
@@ -324,12 +336,24 @@ function render(){
     <section id="${s.id}"><h2>${s.title}</h2><div class="grid ${s.id==="manset"?"manset":""}">${byS[s.id].map(card).join("")}</div></section>`).join("");
   document.querySelectorAll(".card").forEach(el => {
     el.addEventListener("click", e => {
-      if (e.target.closest(".seg, .bk-chart")) return;   // arka yüzdeki kontroller kartı çevirmesin
+      if (e.target.closest(".seg, .bk-chart, .drag")) return;   // arka yüzdeki kontroller kartı çevirmesin
       flipCard(el);
     });
     el.addEventListener("keydown", e => {
       if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); flipCard(el); }
     });
+  });
+  // kartları bölüm içinde sürükleyerek sıralama (tarayıcıda saklanır)
+  if (window.Sortable) document.querySelectorAll("main section .grid").forEach(g => {
+    const sec = g.closest("section").id;
+    Sortable.create(g, {handle: ".drag", animation: 160, forceFallback: true, fallbackOnBody: true,
+      ghostClass: "sira-hayalet", chosenClass: "sira-secili",
+      onEnd: () => {
+        const s = siraOku() || {};
+        s[sec] = [...g.querySelectorAll(":scope > .card")].map(c => c.dataset.id);
+        try { localStorage.setItem(SIRA_KEY, JSON.stringify(s)); } catch(e) {}
+        if (!document.getElementById("siraBtn")) render();
+      }});
   });
   // açık olan bölümü menüde vurgula
   const links = [...document.querySelectorAll("#navin a[data-s]")];
