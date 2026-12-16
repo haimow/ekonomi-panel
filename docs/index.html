@@ -51,6 +51,20 @@ header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:1
 .iconbtn{cursor:pointer;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:5px 10px}
 .iconbtn:hover{background:var(--surface-2)}
 
+/* gezinme menüsü */
+nav.sec{position:sticky;top:0;z-index:5;margin:0 -28px 16px;padding:10px 28px;background:color-mix(in srgb,var(--page) 88%,transparent);
+  backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--grid)}
+nav.sec .in{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
+nav.sec .in::-webkit-scrollbar{display:none}
+nav.sec a{flex:0 0 auto;text-decoration:none;color:var(--ink-2);font-size:13px;font-weight:550;padding:7px 12px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+nav.sec a:hover{color:var(--ink);background:var(--surface)}
+nav.sec a.on{color:var(--accent);background:var(--accent-wash);border-color:transparent}
+nav.sec a .n{font-size:11px;color:var(--ink-3);margin-left:5px;font-weight:500}
+nav.sec a.on .n{color:var(--accent)}
+nav.sec .top{margin-left:auto;color:var(--ink-3)}
+section,#takvim{scroll-margin-top:64px}
+@media (max-width:620px){nav.sec{margin:0 -14px 12px;padding:8px 14px}}
+
 /* takvim şeridi */
 .cal{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;margin-bottom:12px;scrollbar-width:thin}
 .cal-title{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;padding-right:8px;color:var(--ink-2);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
@@ -142,6 +156,8 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
     </div>
     <div class="meta" id="meta"></div>
   </header>
+  <nav class="sec" id="nav" aria-label="Bölümler"><div class="in" id="navin"></div></nav>
+  <div id="takvim" style="display:block"></div>
   <div class="cal" id="cal"></div>
   <main id="main"></main>
   <footer>
@@ -230,6 +246,11 @@ function card(ind){
   if (ind.expectation) {
     extra = `<div class="extra">Beklenti <b>${fmt(ind.expectation.value, 2)}%</b> · sapma ${deltaEl(ind, ind.expectation.surprise)}</div>`;
   }
+  if (ind.decision) {
+    const ch = ind.decision.change;
+    extra += `<div class="extra">Son karar <b>${period(ind.decision.date, "D")}</b>${ch ? ` · ${deltaEl(ind, ch)}` : " · sabit"}</div>`;
+  }
+  if (ind.next_meeting) extra += `<div class="extra">Sonraki PPK <b>${period(ind.next_meeting, "D")}</b></div>`;
   if (ind.roll) extra += `<div class="extra">Son ${ind.roll.n} hafta toplamı <b>${fmtSigned(ind.roll.last[1], 0)} ${ind.unit}</b></div>`;
   const meter = pct != null ? `<div class="meter" title="Son değer, son 5 yıldaki gözlemlerin %${pct}'inden yüksek veya eşit"><span>5 yıl</span><div class="track"><span class="tick" style="left:${pct}%"></span></div><span>%${pct}</span></div>` : "";
   const badge = ind.stale ? `<span class="stale" title="Son çalıştırmada güncellenemedi; önceki değer gösteriliyor">eski veri</span>` : (ind.note ? `<span class="info" title="${ind.note.replace(/"/g,"&quot;")}">i</span>` : "");
@@ -283,9 +304,28 @@ function render(){
   // bölümler
   const byS = {};
   Object.values(DATA.indicators).forEach(i => { if (!i.hidden && i.section) (byS[i.section] ||= []).push(i); });
-  document.getElementById("main").innerHTML = DATA.sections.filter(s => byS[s.id]).map(s => `
-    <section><h2>${s.title}</h2><div class="grid ${s.id==="manset"?"manset":""}">${byS[s.id].map(card).join("")}</div></section>`).join("");
+  const secs = DATA.sections.filter(s => byS[s.id]);
+  const KISA = {manset:"Manşet", enflasyon:"Enflasyon", faiz:"Faiz", dis:"Döviz ve dış denge", kamu:"Kamu maliyesi", reel:"Büyüme ve istihdam", kuresel:"Küresel"};
+  document.getElementById("navin").innerHTML =
+    (cal.length ? `<a href="#takvim" data-s="takvim">Takvim</a>` : "") +
+    secs.map(s => `<a href="#${s.id}" data-s="${s.id}">${KISA[s.id] || s.title}${s.id !== "manset" ? `<span class="n">${byS[s.id].length}</span>` : ""}</a>`).join("") +
+    `<a href="#" class="top" aria-label="Başa dön">↑ Başa</a>`;
+  document.getElementById("main").innerHTML = secs.map(s => `
+    <section id="${s.id}"><h2>${s.title}</h2><div class="grid ${s.id==="manset"?"manset":""}">${byS[s.id].map(card).join("")}</div></section>`).join("");
   document.querySelectorAll(".card").forEach(el => el.addEventListener("click", () => openDetail(el.dataset.id)));
+  // açık olan bölümü menüde vurgula
+  const links = [...document.querySelectorAll("#navin a[data-s]")];
+  const mark = id => links.forEach(a => { const on = a.dataset.s === id; a.classList.toggle("on", on); if (on) a.scrollIntoView({block:"nearest", inline:"nearest"}); });
+  const secEls = [...document.querySelectorAll("main section")];
+  let cur = null, tick = false;
+  const spy = () => { tick = false;
+    let id = secEls[0] && secEls[0].id;
+    for (const el of secEls) if (el.getBoundingClientRect().top <= 110) id = el.id;
+    if (innerHeight + scrollY >= document.body.scrollHeight - 4 && secEls.length) id = secEls[secEls.length - 1].id;
+    if (id !== cur) { cur = id; mark(id); } };
+  addEventListener("scroll", () => { if (!tick) { tick = true; requestAnimationFrame(spy); } }, {passive: true});
+  spy();
+  document.querySelector("#navin .top").onclick = e => { e.preventDefault(); scrollTo({top: 0, behavior: "smooth"}); };
 }
 
 // ---------- detay ----------
