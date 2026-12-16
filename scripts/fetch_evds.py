@@ -107,6 +107,7 @@ def fetch_series(ind: dict, key: str) -> list[list]:
 TCMB_REPO_URL = ("https://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/temel+faaliyetler/"
                  "para+politikasi/merkez+bankasi+faiz+oranlari/1+hafta+repo")
 TCMB_HOME_URL = "https://www.tcmb.gov.tr/"
+TCMB_RATES_JSON = "https://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+page+site+area/anasayfa_faizorani.json"
 AYLAR = {"ocak": 1, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "haziran": 6, "temmuz": 7,
          "ağustos": 8, "eylül": 9, "ekim": 10, "kasım": 11, "aralık": 12}
 
@@ -130,7 +131,14 @@ def fetch_policy_decisions() -> list[list]:
 
 
 def fetch_next_meeting() -> str | None:
-    """TCMB ana sayfasındaki 'Sonraki Toplantı Tarihi' bilgisini ISO tarih olarak döndürür."""
+    """Sonraki PPK tarihini TCMB ana sayfasının kullandığı JSON dosyasından okur (yedek: ana sayfa metni)."""
+    try:
+        data = json.loads(http_text(TCMB_RATES_JSON))
+        for r in data.get("rates", []):
+            if r.get("name") == "next-meeting-date" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(r.get("value", ""))):
+                return r["value"]
+    except Exception as e:
+        log(f"     TCMB faiz JSON okunamadı: {e}")
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", http_text(TCMB_HOME_URL)))
     m = re.search(r"Sonraki Toplant\S* Tarihi\s*:?\s*(\d{1,2})\s+(\S+)\s+(\d{4})", text)
     if not m or m[2].lower() not in AYLAR:
