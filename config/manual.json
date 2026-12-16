@@ -1,0 +1,4 @@
+{
+  "_aciklama": "Elle girilen değerler. PPK kararından sonra politika faizini buraya ekleyin (tarih YYYY-AA-GG, oran %). Bir sonraki çalıştırmada panel bu değeri EVDS'deki aylık seriden daha yeniyse kullanır.",
+  "politika": []
+}
