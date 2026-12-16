@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""TCMB EVDS 3'ten panel verilerini çeker ve docs/data/ altına yazar.
+
+Yalnızca Python standart kütüphanesini kullanır (ek kurulum gerekmez).
+API anahtarı EVDS_API_KEY ortam değişkeninden okunur ve HTTP başlığında gönderilir.
+
+Kullanım:
+    EVDS_API_KEY=... python scripts/fetch_evds.py
+    python scripts/fetch_evds.py --check      # yalnızca kodları ve son değerleri yazdırır
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "config" / "indicators.json"
+MANUAL = ROOT / "config" / "manual.json"
+OUT = ROOT / "docs" / "data"
+BASE = "https://evds3.tcmb.gov.tr/igmevdsms-dis"
+TZ = timezone(timedelta(hours=3))  # Türkiye saati
+
+# EVDS tek istekte en fazla 1000 gözlem döndürür; başlangıç tarihini buna göre seçiyoruz.
+START_BY_FREQ = {"D": 365 * 3, "W": 365 * 12, "M": 365 * 16, "Q": 365 * 25}
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def http_get(url: str, key: str | None, retries: int = 3, timeout: int = 40):
+    headers = {"User-Agent": "ekonomi-panel/1.0 (github actions)", "Accept": "application/json"}
+    if key:
+        headers["key"] = key
+    last = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            last = f"HTTP {e.code}"
+            if e.code in (401, 403):
+                break  # anahtar sorunu, tekrar denemenin anlamı yok
+        except Exception as e:  # ağ hatası, zaman aşımı, bozuk JSON
+            last = f"{type(e).__name__}: {e}"
+        time.sleep(2 * attempt)
+    raise RuntimeError(last or "bilinmeyen hata")
+
+
+def parse_period(s: str) -> str:
+    """EVDS tarih biçimlerini ISO tarihe çevirir (dönem başı)."""
+    s = s.strip()
+    if m := re.fullmatch(r"(\d{2})-(\d{2})-(\d{4})", s):  # gg-aa-yyyy (günlük/haftalık)
+        return f"{m[3]}-{m[2]}-{m[1]}"
+    if m := re.fullmatch(r"(\d{4})-(\d{1,2})", s):  # yyyy-a (aylık)
+        return f"{m[1]}-{int(m[2]):02d}-01"
+    if m := re.fullmatch(r"(\d{4})-Q(\d)", s):  # yyyy-Qn (çeyreklik)
+        return f"{m[1]}-{(int(m[2]) - 1) * 3 + 1:02d}-01"
+    if m := re.fullmatch(r"(\d{4})-S(\d)", s):  # yarıyıllık
+        return f"{m[1]}-{(int(m[2]) - 1) * 6 + 1:02d}-01"
+    if re.fullmatch(r"\d{4}", s):
+        return f"{s}-01-01"
+    return s
+
+
+def fetch_series(ind: dict, key: str) -> list[list]:
+    start = date.today() - timedelta(days=START_BY_FREQ.get(ind["freq"], 365 * 10))
+    params = {
+        "series": ind["code"],
+        "startDate": start.strftime("%d-%m-%Y"),
+        "endDate": "01-01-2999",
+        "type": "json",
+        "formulas": str(ind.get("formula", 0)),
+    }
+    # EVDS bu servis için klasik sorgu dizgesi değil, "/series=...&..." yolunu kullanır.
+    url = BASE + "/" + "&".join(f"{k}={urllib.parse.quote(v, safe='.-')}" for k, v in params.items())
+    data = http_get(url, key)
+    items = data.get("items", []) if isinstance(data, dict) else []
+    col_prefix = ind["code"].replace(".", "_")
+    rows = []
+    for it in items:
+        col = next((k for k in it if k.startswith(col_prefix)), None)
+        if col is None or it.get(col) in (None, "", "null"):
+            continue
+        try:
+            v = float(str(it[col]).replace(",", "."))
+        except ValueError:
+            continue
+        v *= ind.get("scale", 1)
+        rows.append([parse_period(it["Tarih"]), round(v, 6)])
+    rows.sort(key=lambda r: r[0])
+    if not rows:
+        raise RuntimeError("seri boş döndü (kod veya formül hatalı olabilir)")
+    return rows
+
+
+def merge_manual(rows: list[list], manual: list[dict]) -> list[list]:
+    """PPK kararı gibi elle girilen değerleri aylık seriye ekler (daha yeniyse)."""
+    if not manual:
+        return rows
+    latest = max(manual, key=lambda m: m["tarih"])
+    if not rows or latest["tarih"] > rows[-1][0]:
+        rows = rows + [[latest["tarih"], float(latest["oran"])]]
+    return rows
+
+
+def real_rate(a: list[list], b: list[list]) -> list[list]:
+    """Aynı ayda gözlenen iki seri arasındaki fark (a − b)."""
+    bm = {d[:7]: v for d, v in b}
+    out, last_by_month = [], {}
+    for d, v in a:
+        last_by_month[d[:7]] = (d, v)  # ay içinde birden çok değer varsa sonuncu
+    for m, (d, v) in sorted(last_by_month.items()):
+        if m in bm:
+            out.append([m + "-01", round(v - bm[m], 4)])
+    # en son beklenti varsa ve manuel faiz daha yeniyse onu da kullan
+    if a and b and a[-1][0][:7] > (out[-1][0][:7] if out else ""):
+        out.append([a[-1][0][:7] + "-01", round(a[-1][1] - b[-1][1], 4)])
+    return out
+
+
+def rolling_sum(rows: list[list], n: int) -> list[list]:
+    out = []
+    for i in range(n - 1, len(rows)):
+        out.append([rows[i][0], round(sum(r[1] for r in rows[i - n + 1 : i + 1]), 4)])
+    return out
+
+
+def summarize(ind: dict, rows: list[list], expect_rows: list[list] | None) -> dict:
+    last_d, last_v = rows[-1]
+    prev = rows[-2] if len(rows) > 1 else None
+    # geçen yılın aynı dönemi: 1 yıl önceki tarihe en yakın (en fazla 20 gün sapma)
+    target = (datetime.fromisoformat(last_d) - timedelta(days=365)).date().isoformat()
+    year_ago = None
+    for d, v in reversed(rows):
+        if d <= target:
+            if (datetime.fromisoformat(target) - datetime.fromisoformat(d)).days <= 20:
+                year_ago = [d, v]
+            break
+    # son 5 yıl içindeki yüzdelik dilim
+    cutoff = (datetime.fromisoformat(last_d) - timedelta(days=365 * 5)).date().isoformat()
+    window = [v for d, v in rows if d >= cutoff]
+    pct = round(100 * sum(1 for v in window if v <= last_v) / len(window)) if len(window) >= 12 else None
+    n_spark = {"D": 120, "W": 52, "M": 24, "Q": 16}.get(ind["freq"], 24)
+    s = {
+        "last": [last_d, last_v],
+        "prev": prev,
+        "year_ago": year_ago,
+        "pct5y": pct,
+        "spark": rows[-n_spark:],
+    }
+    if ind.get("roll"):
+        rs = rolling_sum(rows, ind["roll"])
+        if rs:
+            s["roll"] = {"n": ind["roll"], "last": rs[-1]}
+    if expect_rows:
+        em = {d[:7]: v for d, v in expect_rows}
+        if last_d[:7] in em:
+            s["expectation"] = {"period": last_d[:7], "value": em[last_d[:7]], "surprise": round(last_v - em[last_d[:7]], 4)}
+    return s
+
+
+def fetch_calendar(key: str, groups: set[str]) -> list[dict]:
+    today = datetime.now(TZ).date()
+    months = {(today.year, today.month)}
+    nxt = (today.replace(day=1) + timedelta(days=32))
+    months.add((nxt.year, nxt.month))
+    out = []
+    for y, m in sorted(months):
+        try:
+            items = http_get(f"{BASE}/calendar/aylikYayinlar?yil={y}&ay={m}", key)
+        except Exception as e:
+            log(f"  takvim {y}-{m}: {e}")
+            continue
+        for it in items or []:
+            info = it.get("yayinBilgi") or {}
+            dg = info.get("veriGrubuKodu")
+            t = it.get("tarih", "")
+            if not t or t[:10] < today.isoformat():
+                continue
+            out.append({
+                "tarih": t,
+                "ad": info.get("yayimAdi"),
+                "donem": it.get("donem"),
+                "datagroup": dg,
+                "panelde": dg in groups,
+            })
+    out.sort(key=lambda x: x["tarih"])
+    # tekrar edenleri ayıkla
+    seen, uniq = set(), []
+    for x in out:
+        k = (x["tarih"], x["ad"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(x)
+    return uniq[:60]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="yalnızca kontrol et, dosya yazma")
+    args = ap.parse_args()
+
+    key = os.environ.get("EVDS_API_KEY", "").strip()
+    if not key:
+        log("HATA: EVDS_API_KEY ortam değişkeni tanımlı değil.")
+        return 2
+
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    manual = json.loads(MANUAL.read_text(encoding="utf-8")) if MANUAL.exists() else {}
+    inds = cfg["indicators"]
+    raw: dict[str, list[list]] = {}
+    errors: dict[str, str] = {}
+
+    for ind in inds:
+        if ind.get("derived"):
+            continue
+        try:
+            rows = fetch_series(ind, key)
+            if ind.get("manual_override"):
+                rows = merge_manual(rows, manual.get(ind["manual_override"], []))
+            raw[ind["id"]] = rows
+            log(f"OK   {ind['id']:<16} {ind['code']:<24} son={rows[-1]}  n={len(rows)}")
+        except Exception as e:
+            errors[ind["id"]] = str(e)
+            log(f"HATA {ind['id']:<16} {ind.get('code','')}: {e}")
+        time.sleep(0.4)  # EVDS'ye nazik davran
+
+    for ind in inds:
+        if ind.get("derived") == "real_rate":
+            a, b = (raw.get(x) for x in ind["inputs"])
+            if a and b:
+                raw[ind["id"]] = real_rate(a, b)
+            else:
+                errors[ind["id"]] = "girdi serisi eksik"
+
+    if args.check:
+        return 1 if errors else 0
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "series").mkdir(exist_ok=True)
+
+    # Önceki başarılı veriyi koru: bir seri bugün çekilemezse eski dosya kalır.
+    prev_latest = {}
+    if (OUT / "latest.json").exists():
+        try:
+            prev_latest = json.loads((OUT / "latest.json").read_text(encoding="utf-8")).get("indicators", {})
+        except Exception:
+            pass
+
+    latest = {}
+    for ind in inds:
+        meta = {k: ind.get(k) for k in ("id", "section", "title", "unit", "decimals", "good", "source", "note", "freq", "code", "formula", "hero", "hidden")}
+        rows = raw.get(ind["id"])
+        if rows:
+            (OUT / "series" / f"{ind['id']}.json").write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+            exp = raw.get(ind["expectation"]) if ind.get("expectation") else None
+            latest[ind["id"]] = {**meta, **summarize(ind, rows, exp), "stale": False}
+        elif ind["id"] in prev_latest:
+            latest[ind["id"]] = {**prev_latest[ind["id"]], "stale": True}
+
+    groups = {i["datagroup"] for i in inds if i.get("datagroup")}
+    calendar = fetch_calendar(key, groups)
+
+    now = datetime.now(TZ).isoformat(timespec="minutes")
+    payload = {"updated": now, "sections": cfg["sections"], "indicators": latest, "calendar": calendar, "errors": errors}
+    (OUT / "latest.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Çalıştırma günlüğü (son 200 kayıt)
+    logf = OUT / "runs.json"
+    runs = json.loads(logf.read_text(encoding="utf-8")) if logf.exists() else []
+    runs.append({"t": now, "ok": len(raw), "errors": errors})
+    logf.write_text(json.dumps(runs[-200:], ensure_ascii=False, indent=0), encoding="utf-8")
+
+    log(f"\nTamam: {len(raw)} seri, {len(errors)} hata, {len(calendar)} takvim kaydı.")
+    # Bazı seriler hatalıysa iş akışı yine de yayınlasın; hepsi hatalıysa başarısız say.
+    return 1 if not raw else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
