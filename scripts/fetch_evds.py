@@ -200,6 +200,19 @@ def avg12(monthly: list[list]) -> list[list]:
     return out
 
 
+def ons_from_gram(gram: list[list], usd: list[list]) -> list[list]:
+    """Aylık gram altın (TL) ve günlük USD/TL'den ons fiyatı ($): gram × 31,1035 ÷ aylık ortalama kur."""
+    by_m: dict[str, list[float]] = {}
+    for d, v in usd:
+        by_m.setdefault(d[:7], []).append(v)
+    out = []
+    for d, g in gram:
+        k = by_m.get(d[:7])
+        if k:
+            out.append([d, round(g * 31.1035 / (sum(k) / len(k)), 2)])
+    return out
+
+
 def rolling_sum(rows: list[list], n: int) -> list[list]:
     out = []
     for i in range(n - 1, len(rows)):
@@ -329,6 +342,13 @@ def main() -> int:
             a, b = (raw.get(x) for x in ind["inputs"])
             if a and b:
                 raw[ind["id"]] = real_rate(a, b)
+            else:
+                errors[ind["id"]] = "girdi serisi eksik"
+        elif ind.get("derived") == "ons":
+            g, u = (raw.get(x) for x in ind["inputs"])
+            rows = ons_from_gram(g, u) if g and u else []
+            if rows:
+                raw[ind["id"]] = rows
             else:
                 errors[ind["id"]] = "girdi serisi eksik"
         elif ind.get("derived") == "avg12":

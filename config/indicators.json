@@ -48,6 +48,9 @@
     {"id": "tuketici_guven", "section": "reel", "title": "Tüketici güven endeksi", "code": "TP.TG2.Y01", "datagroup": "bie_mbgven2", "formula": 0, "freq": "M", "unit": "endeks", "decimals": 1, "good": "up", "source": "TÜİK, TCMB"},
 
     {"id": "brent", "section": "kuresel", "title": "Brent petrol", "code": "TP.BRENTPETROL.EUBP", "datagroup": "bie_brentpetrol", "formula": 0, "freq": "D", "unit": "$/varil", "decimals": 2, "good": null, "source": "EVDS (ABD EIA verisi)"},
+    {"id": "altin_ons", "section": "kuresel", "title": "Ons altın (yaklaşık)", "derived": "ons", "inputs": ["altin_gram", "usdtry"], "freq": "M", "unit": "$", "decimals": 0, "good": null, "source": "Hesaplanan: gram külçe altın (TL) × 31,1035 ÷ aylık ortalama USD/TL", "note": "EVDS'de ons serisi bulunmadığından yurt içi gram fiyatından hesaplanır; uluslararası ons fiyatından küçük farklar gösterebilir."},
+    {"id": "altin_gram", "section": "kuresel", "title": "Gram altın (24 ayar külçe)", "code": "TP.MK.KUL.YTL", "formula": 0, "freq": "M", "unit": "TL", "decimals": 2, "good": null, "source": "TCMB EVDS — Ankara Kuyumcular ve Saatçiler Odası, satış fiyatı (aylık ortalama)"},
+    {"id": "altin_tam", "section": "kuresel", "title": "Cumhuriyet (tam) altın", "code": "TP.MK.CUM.YTL", "formula": 0, "freq": "M", "unit": "TL", "decimals": 0, "good": null, "source": "TCMB EVDS — Ankara Kuyumcular ve Saatçiler Odası, satış fiyatı (aylık ortalama)"},
     {"id": "fed", "section": "kuresel", "title": "Fed politika faizi", "code": "TP.BISPOLFAIZ.USA", "datagroup": "bie_bispolfaiz", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": null, "source": "BIS (EVDS üzerinden)"},
     {"id": "ecb", "section": "kuresel", "title": "ECB politika faizi", "code": "TP.BISPOLFAIZ.XM", "datagroup": "bie_bispolfaiz", "formula": 0, "freq": "M", "unit": "%", "decimals": 2, "good": null, "source": "BIS (EVDS üzerinden)"}
   ]
