@@ -179,8 +179,8 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
     <div class="meta" id="meta"></div>
   </header>
   <nav class="sec" id="nav" aria-label="Bölümler"><div class="in" id="navin"></div></nav>
-  <div id="takvim" style="display:block"></div>
-  <div class="cal" id="cal"></div>
+  <div id="takvim" style="display:none"></div>
+  <div class="cal" id="cal" hidden style="display:none"></div>
   <main id="main"></main>
   <footer>
     Veriler TCMB Elektronik Veri Dağıtım Sistemi'nden (EVDS 3) her gün otomatik çekilir; TÜİK, HMB ve BIS kaynaklı seriler EVDS üzerinden alınır.
@@ -322,7 +322,7 @@ function render(){
 
   // takvim
   const today = new Date().toISOString().slice(0,10);
-  const cal = (DATA.calendar || []).filter(c => c.panelde).slice(0, 12);
+  const cal = []; // takvim kaldırıldı
   document.getElementById("cal").innerHTML = cal.length ? `<div class="cal-title">Yaklaşan<br>açıklamalar</div>` + cal.map(c => {
     const [d, t] = c.tarih.split(" "); const [y,m,dd] = d.split("-").map(Number);
     const dow = new Date(d+"T12:00").toLocaleDateString("tr-TR",{weekday:"short"});
