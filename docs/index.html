@@ -44,6 +44,17 @@ html,body{margin:0;background:var(--page);color:var(--ink);
 button{font:inherit;color:inherit}
 .wrap{max-width:1320px;margin:0 auto;padding:28px 28px 64px}
 header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.mm-geri{--g1:#6b4fd8;--g2:#1f9e8e;--g3:#2fd38a;position:relative;display:inline-flex;align-items:center;gap:9px;margin-bottom:14px;padding:7px 15px 7px 9px;border-radius:999px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600;letter-spacing:.01em;background:var(--surface);isolation:isolate;transition:transform .2s,box-shadow .25s}
+.mm-geri::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;z-index:-2;background:conic-gradient(from var(--aci,0deg),var(--g1),var(--g2),var(--g3),var(--g2),var(--g1));animation:mmDon 6s linear infinite}
+.mm-geri::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:var(--surface)}
+.mm-geri img{width:22px;height:22px;display:block}
+.mm-geri .ok{display:inline-block;transition:transform .2s;color:var(--g3)}
+.mm-geri:hover{transform:translateY(-1px);box-shadow:0 6px 26px rgba(47,211,138,.28)}
+.mm-geri:hover .ok{transform:translateX(-4px)}
+.mm-geri b{background:linear-gradient(90deg,var(--g1),var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
+@property --aci{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes mmDon{to{--aci:360deg}}
+@media (prefers-reduced-motion:reduce){.mm-geri::before{animation:none}}
 .brand h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0}
 .brand p{margin:4px 0 0;color:var(--ink-2);font-size:13px}
 .meta{display:flex;align-items:center;gap:10px;color:var(--ink-2);font-size:12.5px;flex-wrap:wrap}
@@ -161,6 +172,7 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 <div class="wrap">
   <header class="top">
     <div class="brand">
+      <a class="mm-geri" href="https://mizanmind.com" title="Mizan Mind ana sayfasına dön"><span class="ok">←</span><img src="mm-logo.png" alt="" width="22" height="22"><span><b>Mizan Mind</b>'a dön</span></a>
       <h1>Türkiye Ekonomi Paneli</h1>
       <p>Resmî verilerle temel makroekonomik göstergeler · kaynak TCMB EVDS</p>
     </div>
