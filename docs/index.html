@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Türkiye Ekonomi Paneli</title>
+<style>
+:root{
+  color-scheme: light;
+  --page:#f4f4f2; --surface:#ffffff; --surface-2:#f7f7f5;
+  --ink:#191919; --ink-2:#666666; --ink-3:#8a8a8a;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,.10);
+  --accent:#257de0; --accent-wash:rgba(37,125,224,.10); --series-2:#f47230;
+  --spark:#9a9a9a;
+  --good:#006c10; --bad:#c2312f; --warn:#b07800;
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme: dark;
+    --page:#0b0b0b; --surface:#191919; --surface-2:#141414;
+    --ink:#efefef; --ink-2:#9c9c9c; --ink-3:#757575;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+    --accent:#338ced; --accent-wash:rgba(51,140,237,.14); --series-2:#e76624;
+    --spark:#6e6e6e; --good:#53c556; --bad:#eb6263; --warn:#fbb315;
+    --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --page:#0b0b0b; --surface:#191919; --surface-2:#141414;
+  --ink:#efefef; --ink-2:#9c9c9c; --ink-3:#757575;
+  --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+  --accent:#338ced; --accent-wash:rgba(51,140,237,.14); --series-2:#e76624;
+  --spark:#6e6e6e; --good:#53c556; --bad:#eb6263; --warn:#fbb315;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 28px 64px}
+header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.brand h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0}
+.brand p{margin:4px 0 0;color:var(--ink-2);font-size:13px}
+.meta{display:flex;align-items:center;gap:10px;color:var(--ink-2);font-size:12.5px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface)}
+.pill.sample{border-color:var(--warn);color:var(--warn);font-weight:600}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--good)}
+.dot.err{background:var(--bad)}
+.iconbtn{cursor:pointer;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:5px 10px}
+.iconbtn:hover{background:var(--surface-2)}
+
+/* takvim şeridi */
+.cal{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;margin-bottom:12px;scrollbar-width:thin}
+.cal-title{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;padding-right:8px;color:var(--ink-2);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.cal-item{flex:0 0 auto;min-width:190px;max-width:240px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:9px 12px;box-shadow:var(--shadow)}
+.cal-item .d{font-size:11.5px;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+.cal-item .n{font-size:13px;font-weight:550;margin-top:2px;line-height:1.3}
+.cal-item .p{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.cal-item.today{border-color:var(--accent)}
+.tag{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--accent-wash);color:var(--accent)}
+
+/* bölümler */
+section{margin-top:30px}
+section h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-2);font-weight:650;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+section h2::after{content:"";flex:1;height:1px;background:var(--grid)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.grid.manset{grid-template-columns:repeat(4,1fr)}
+@media (max-width:1100px){.grid.manset{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){.grid.manset{grid-template-columns:1fr}.wrap{padding:18px 14px 48px}}
+
+.card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px 12px;
+  box-shadow:var(--shadow);cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:6px;transition:border-color .15s, transform .15s}
+.card:hover{border-color:var(--accent)}
+.card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card .lbl{font-size:12.5px;color:var(--ink-2);font-weight:500;line-height:1.3;min-height:2.6em;padding-right:18px}
+.card .valrow{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.card .val{font-size:26px;font-weight:620;letter-spacing:-.015em}
+.card .unit{font-size:13px;color:var(--ink-2)}
+.card .per{font-size:11.5px;color:var(--ink-3);margin-left:auto}
+.card .deltas{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink-2)}
+.delta{display:inline-flex;align-items:center;gap:3px;font-weight:600}
+.delta.good{color:var(--good)} .delta.bad{color:var(--bad)} .delta.neutral{color:var(--ink-2)}
+.card svg.spark{width:100%;height:40px;display:block;margin-top:2px}
+.meter{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-3)}
+.meter .track{flex:1;height:4px;border-radius:4px;background:var(--grid);position:relative}
+.meter .tick{position:absolute;top:-3px;width:3px;height:10px;border-radius:2px;background:var(--accent);transform:translateX(-50%)}
+.extra{font-size:12px;color:var(--ink-2)}
+.extra b{color:var(--ink);font-weight:600}
+.stale{position:absolute;top:12px;right:12px;font-size:10.5px;font-weight:600;color:var(--warn)}
+.info{position:absolute;top:11px;right:12px;width:16px;height:16px;border-radius:50%;border:1px solid var(--ink-3);color:var(--ink-3);font-size:10px;display:grid;place-items:center;font-weight:700}
+
+.card.hero{grid-column:span 2;grid-row:span 2;padding:20px 22px 16px}
+.card.hero .lbl{font-size:14px;min-height:0}
+.card.hero .val{font-size:56px;font-weight:640;letter-spacing:-.03em;line-height:1}
+.card.hero .unit{font-size:20px}
+.card.hero svg.spark{height:120px;margin-top:8px}
+.hero-sub{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px;padding-top:12px;border-top:1px solid var(--grid)}
+.hero-sub div{font-size:11.5px;color:var(--ink-2)}
+.hero-sub b{display:block;font-size:17px;color:var(--ink);font-weight:600;margin-top:2px}
+@media (max-width:620px){.card.hero{grid-column:span 1}.card.hero .val{font-size:44px}}
+
+footer{margin-top:44px;color:var(--ink-3);font-size:12px;line-height:1.6;border-top:1px solid var(--grid);padding-top:16px}
+footer a{color:var(--ink-2)}
+
+/* detay */
+dialog{border:none;padding:0;background:transparent;max-width:min(1000px,96vw);width:100%}
+dialog::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+.panel{background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:14px;padding:20px 22px 18px}
+.panel-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.panel-h h3{margin:0;font-size:18px;font-weight:620}
+.panel-h .sub{color:var(--ink-2);font-size:12.5px;margin-top:3px}
+.close{cursor:pointer;border:none;background:var(--surface-2);border-radius:8px;width:32px;height:32px;font-size:18px;line-height:1}
+.controls{display:flex;gap:6px;margin:14px 0 6px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:none;background:transparent;padding:5px 11px;cursor:pointer;font-size:12.5px;color:var(--ink-2)}
+.seg button.on{background:var(--accent-wash);color:var(--accent);font-weight:600}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--ink-2);margin-left:auto}
+.legend i{display:inline-block;width:14px;height:2px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border);box-shadow:0 4px 16px rgba(0,0,0,.18);border-radius:8px;padding:7px 10px;font-size:12px;white-space:nowrap;display:none;z-index:2}
+.tip b{font-weight:650}
+.note{margin-top:10px;font-size:12.5px;color:var(--ink-2);line-height:1.5}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.facts div{background:var(--surface-2);border-radius:8px;padding:8px 10px;font-size:11.5px;color:var(--ink-2)}
+.facts b{display:block;color:var(--ink);font-size:15px;font-weight:600;margin-top:2px}
+table.data{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.data th,table.data td{padding:5px 8px;border-bottom:1px solid var(--grid);text-align:right}
+table.data th:first-child,table.data td:first-child{text-align:left}
+.tablewrap{max-height:340px;overflow:auto;margin-top:8px}
+code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Türkiye Ekonomi Paneli</h1>
+      <p>Resmî verilerle temel makroekonomik göstergeler · kaynak TCMB EVDS</p>
+    </div>
+    <div class="meta" id="meta"></div>
+  </header>
+  <div class="cal" id="cal"></div>
+  <main id="main"></main>
+  <footer>
+    Veriler TCMB Elektronik Veri Dağıtım Sistemi'nden (EVDS 3) her gün otomatik çekilir; TÜİK, HMB ve BIS kaynaklı seriler EVDS üzerinden alınır.
+    "5 yıllık aralık" göstergesi son değerin son beş yıldaki gözlemler arasındaki yüzdelik konumudur; iyi ya da kötü yargısı içermez.
+    Ok renkleri yalnızca değişimin yönünü gösterir, yatırım tavsiyesi değildir. Bir karta tıklayarak geçmiş grafiğini, tabloyu ve seri kodunu görebilirsin.
+  </footer>
+</div>
+
+<dialog id="dlg"><div class="panel" id="dlgbody"></div></dialog>
+
+<script>
+(() => {
+"use strict";
+const AYLAR = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+const AY_K = ["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];
+const FORMUL = {0:"Düzey",1:"Önceki döneme göre % değişim",3:"Yıllık % değişim",8:"12 aylık hareketli toplam"};
+const FREQ = {D:"Günlük",W:"Haftalık",M:"Aylık",Q:"Çeyreklik"};
+let DATA = null, SERIES_CACHE = {};
+
+// ---------- tema ----------
+const themeKey = "panel-theme";
+try { const t = localStorage.getItem(themeKey); if (t) document.documentElement.dataset.theme = t; } catch(e) {}
+function toggleTheme(){
+  const cur = document.documentElement.dataset.theme ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(themeKey, next); } catch(e) {}
+}
+
+// ---------- biçimlendirme ----------
+function fmt(v, dec){
+  if (v == null || isNaN(v)) return "–";
+  return v.toLocaleString("tr-TR", {minimumFractionDigits: dec, maximumFractionDigits: dec});
+}
+function fmtSigned(v, dec){ return (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v), dec); }
+function period(iso, freq){
+  const [y, m, d] = iso.split("-").map(Number);
+  if (freq === "M") return AYLAR[m-1] + " " + y;
+  if (freq === "Q") return y + " Ç" + (Math.floor((m-1)/3)+1);
+  return d + " " + AY_K[m-1] + " " + y;
+}
+function shortPeriod(iso, freq){
+  const [y, m, d] = iso.split("-").map(Number);
+  if (freq === "M") return AY_K[m-1] + " " + String(y).slice(2);
+  if (freq === "Q") return "Ç" + (Math.floor((m-1)/3)+1) + " " + String(y).slice(2);
+  return d + " " + AY_K[m-1];
+}
+function changeDec(ind){ return ind.unit === "%" || ind.unit === "puan" ? 2 : Math.min(ind.decimals, 2); }
+function changeUnit(ind){ return ind.unit === "%" ? " puan" : ind.unit === "puan" ? " puan" : ""; }
+
+function deltaEl(ind, diff){
+  if (diff == null || isNaN(diff)) return "";
+  const up = diff > 0, flat = Math.abs(diff) < 1e-9;
+  let cls = "neutral";
+  if (!flat && ind.good) cls = (up === (ind.good === "up")) ? "good" : "bad";
+  const arrow = flat ? "→" : up ? "▲" : "▼";
+  const word = flat ? "değişmedi" : cls === "good" ? "olumlu yön" : cls === "bad" ? "olumsuz yön" : "";
+  return `<span class="delta ${cls}" title="${word}"><span aria-hidden="true">${arrow}</span>${fmtSigned(diff, changeDec(ind))}${changeUnit(ind)}</span>`;
+}
+
+// ---------- küçük grafik ----------
+function sparkline(pts, w, h, {area=false}={}){
+  if (!pts || pts.length < 2) return "";
+  const vs = pts.map(p => p[1]);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const pad = 4, X = i => pad + i * (w - 2*pad) / (pts.length - 1), Y = v => pad + (h - 2*pad) * (1 - (v - lo) / (hi - lo));
+  const d = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+  const li = pts.length - 1;
+  const zero = (lo < 0 && hi > 0) ? `<line x1="${pad}" x2="${w-pad}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--axis)" stroke-width="1" stroke-dasharray="2 3"/>` : "";
+  const fill = area ? `<path d="${d}L${X(li).toFixed(1)} ${h}L${X(0).toFixed(1)} ${h}Z" fill="var(--accent-wash)"/>` : "";
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${zero}${fill}
+    <path d="${d}" fill="none" stroke="${area ? "var(--accent)" : "var(--spark)"}" stroke-width="${area?2:1.5}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${X(li).toFixed(1)}" cy="${Y(pts[li][1]).toFixed(1)}" r="3.2" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+// ---------- kartlar ----------
+function card(ind){
+  const [ld, lv] = ind.last;
+  const prevDiff = ind.prev ? lv - ind.prev[1] : null;
+  const yoyDiff = ind.year_ago ? lv - ind.year_ago[1] : null;
+  const pct = ind.pct5y;
+  let extra = "";
+  if (ind.expectation) {
+    extra = `<div class="extra">Beklenti <b>${fmt(ind.expectation.value, 2)}%</b> · sapma ${deltaEl(ind, ind.expectation.surprise)}</div>`;
+  }
+  if (ind.roll) extra += `<div class="extra">Son ${ind.roll.n} hafta toplamı <b>${fmtSigned(ind.roll.last[1], 0)} ${ind.unit}</b></div>`;
+  const meter = pct != null ? `<div class="meter" title="Son değer, son 5 yıldaki gözlemlerin %${pct}'inden yüksek veya eşit"><span>5 yıl</span><div class="track"><span class="tick" style="left:${pct}%"></span></div><span>%${pct}</span></div>` : "";
+  const badge = ind.stale ? `<span class="stale" title="Son çalıştırmada güncellenemedi; önceki değer gösteriliyor">eski veri</span>` : (ind.note ? `<span class="info" title="${ind.note.replace(/"/g,"&quot;")}">i</span>` : "");
+  const unit = ind.unit === "TL" || ind.unit === "endeks" ? (ind.unit === "TL" ? "TL" : "") : ind.unit;
+
+  if (ind.hero) {
+    const m = DATA.indicators.tufe_aylik, c = DATA.indicators.cekirdek_c, b = DATA.indicators.beklenti_pka12;
+    return `<button class="card hero" data-id="${ind.id}">
+      <div class="lbl">${ind.title} · <span style="color:var(--ink-3)">${period(ld, ind.freq)}</span></div>
+      <div class="valrow"><span class="val">${fmt(lv, 2)}</span><span class="unit">%</span></div>
+      <div class="deltas"><span>Önceki aya göre ${deltaEl(ind, prevDiff)}</span><span>Bir yıl önce ${ind.year_ago ? fmt(ind.year_ago[1],2)+"%" : "–"} ${deltaEl(ind, yoyDiff)}</span></div>
+      ${sparkline(ind.spark, 600, 120, {area:true})}
+      <div class="hero-sub">
+        <div>Aylık TÜFE<b>${m ? fmt(m.last[1],2)+"%" : "–"}</b>${m && m.expectation ? `beklenti ${fmt(m.expectation.value,2)}% ${deltaEl(m, m.expectation.surprise)}` : ""}</div>
+        <div>Çekirdek C (yıllık)<b>${c ? fmt(c.last[1],2)+"%" : "–"}</b>${c && c.prev ? deltaEl(c, c.last[1]-c.prev[1]) : ""}</div>
+        <div>12 ay sonrası beklenti<b>${b ? fmt(b.last[1],2)+"%" : "–"}</b>piyasa katılımcıları</div>
+      </div>
+    </button>`;
+  }
+  return `<button class="card" data-id="${ind.id}">
+    ${badge}
+    <div class="lbl">${ind.title}</div>
+    <div class="valrow"><span class="val">${fmt(lv, ind.decimals)}</span><span class="unit">${unit}</span><span class="per">${period(ld, ind.freq)}</span></div>
+    <div class="deltas"><span>Önceki ${deltaEl(ind, prevDiff)}</span><span>Yıllık ${yoyDiff != null ? deltaEl(ind, yoyDiff) : "–"}</span></div>
+    ${extra}
+    ${sparkline(ind.spark, 240, 40)}
+    ${meter}
+  </button>`;
+}
+
+function render(){
+  const meta = document.getElementById("meta");
+  const errs = Object.keys(DATA.errors || {});
+  const up = new Date(DATA.updated);
+  meta.innerHTML = `
+    ${DATA.sample ? `<span class="pill sample" title="Önizleme için üretilmiş sentetik veriler">ÖRNEK VERİ · gerçek değildir</span>` : ""}
+    <span class="pill"><span class="dot ${errs.length ? "err" : ""}"></span>Güncelleme: ${up.toLocaleString("tr-TR",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}</span>
+    ${errs.length ? `<span class="pill" title="${errs.join(", ")}">${errs.length} seri güncellenemedi</span>` : ""}
+    <button class="iconbtn" id="themeBtn" aria-label="Açık/koyu tema">Tema: açık/koyu</button>`;
+  document.getElementById("themeBtn").onclick = toggleTheme;
+
+  // takvim
+  const today = new Date().toISOString().slice(0,10);
+  const cal = (DATA.calendar || []).filter(c => c.panelde).slice(0, 12);
+  document.getElementById("cal").innerHTML = cal.length ? `<div class="cal-title">Yaklaşan<br>açıklamalar</div>` + cal.map(c => {
+    const [d, t] = c.tarih.split(" "); const [y,m,dd] = d.split("-").map(Number);
+    const dow = new Date(d+"T12:00").toLocaleDateString("tr-TR",{weekday:"short"});
+    return `<div class="cal-item ${d===today?"today":""}"><div class="d">${d===today?'<span class="tag">Bugün</span>':""}${dd} ${AY_K[m-1]} ${dow} · ${t||""}</div><div class="n">${c.ad}</div><div class="p">${c.donem||""}</div></div>`;
+  }).join("") : "";
+
+  // bölümler
+  const byS = {};
+  Object.values(DATA.indicators).forEach(i => { if (!i.hidden && i.section) (byS[i.section] ||= []).push(i); });
+  document.getElementById("main").innerHTML = DATA.sections.filter(s => byS[s.id]).map(s => `
+    <section><h2>${s.title}</h2><div class="grid ${s.id==="manset"?"manset":""}">${byS[s.id].map(card).join("")}</div></section>`).join("");
+  document.querySelectorAll(".card").forEach(el => el.addEventListener("click", () => openDetail(el.dataset.id)));
+}
+
+// ---------- detay ----------
+async function getSeries(id){
+  if (SERIES_CACHE[id]) return SERIES_CACHE[id];
+  if (window.__EMBED__) return SERIES_CACHE[id] = window.__EMBED__.series[id];
+  const r = await fetch(`data/series/${id}.json`, {cache:"no-cache"});
+  return SERIES_CACHE[id] = await r.json();
+}
+
+let detailState = null;
+async function openDetail(id){
+  const ind = DATA.indicators[id];
+  const dlg = document.getElementById("dlg"), body = document.getElementById("dlgbody");
+  body.innerHTML = `<div class="panel-h"><div><h3>${ind.title}</h3><div class="sub">yükleniyor…</div></div><button class="close" aria-label="Kapat">×</button></div>`;
+  body.querySelector(".close").onclick = () => dlg.close();
+  if (!dlg.open) dlg.showModal();
+  const rows = await getSeries(id);
+  let expRows = null;
+  if (id === "tufe_aylik") expRows = await getSeries("beklenti_cari_ay").catch(() => null);
+  const defaultRange = ind.freq === "D" ? "1Y" : ind.freq === "W" ? "3Y" : "5Y";
+  detailState = {ind, rows, expRows, range: defaultRange, view: "chart"};
+  drawDetail();
+}
+
+function sliceRange(rows, range){
+  if (range === "ALL" || !rows.length) return rows;
+  const yrs = {"1Y":1,"3Y":3,"5Y":5,"10Y":10}[range];
+  const last = new Date(rows[rows.length-1][0]); last.setFullYear(last.getFullYear() - yrs);
+  const cut = last.toISOString().slice(0,10);
+  return rows.filter(r => r[0] >= cut);
+}
+
+function drawDetail(){
+  const {ind, rows, expRows, range, view} = detailState;
+  const body = document.getElementById("dlgbody");
+  const data = sliceRange(rows, range);
+  const exp = expRows ? sliceRange(expRows, range) : null;
+  const ranges = ["1Y","3Y","5Y","10Y","ALL"];
+  const vs = data.map(r => r[1]);
+  const lv = rows[rows.length-1];
+  body.innerHTML = `
+    <div class="panel-h"><div><h3>${ind.title}</h3>
+      <div class="sub">${ind.source} · ${FREQ[ind.freq]} · son değer ${fmt(lv[1], ind.decimals)} ${ind.unit} (${period(lv[0], ind.freq)})</div></div>
+      <button class="close" aria-label="Kapat">×</button></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Zaman aralığı">${ranges.map(r => `<button data-r="${r}" class="${r===range?"on":""}">${r==="ALL"?"Tümü":r.replace("Y"," yıl")}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="Görünüm"><button data-v="chart" class="${view==="chart"?"on":""}">Grafik</button><button data-v="table" class="${view==="table"?"on":""}">Tablo</button></div>
+      ${exp ? `<div class="legend"><span><i style="background:var(--accent)"></i>Gerçekleşen</span><span><i style="background:var(--series-2)"></i>Piyasa beklentisi (PKA)</span></div>` : ""}
+    </div>
+    <div id="dview"></div>
+    <div class="facts">
+      <div>Dönem en yüksek<b>${fmt(Math.max(...vs), ind.decimals)}</b></div>
+      <div>Dönem en düşük<b>${fmt(Math.min(...vs), ind.decimals)}</b></div>
+      <div>Dönem ortalaması<b>${fmt(vs.reduce((a,b)=>a+b,0)/vs.length, ind.decimals)}</b></div>
+      <div>5 yıllık yüzdelik konum<b>${ind.pct5y != null ? "%"+ind.pct5y : "–"}</b></div>
+    </div>
+    <div class="note">${ind.note ? ind.note + "<br>" : ""}EVDS seri kodu ${ind.code ? `<code>${ind.code}</code> · formül: ${FORMUL[ind.formula] ?? ind.formula}` : "yok (hesaplanan gösterge)"} · birim: ${ind.unit}</div>`;
+  body.querySelector(".close").onclick = () => document.getElementById("dlg").close();
+  body.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { detailState.range = b.dataset.r; drawDetail(); });
+  body.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { detailState.view = b.dataset.v; drawDetail(); });
+  const dv = body.querySelector("#dview");
+  if (view === "table") {
+    const em = exp ? Object.fromEntries(exp.map(r => [r[0].slice(0,7), r[1]])) : null;
+    dv.innerHTML = `<div class="tablewrap"><table class="data"><thead><tr><th>Dönem</th><th>Değer (${ind.unit})</th>${em?"<th>Beklenti</th><th>Sapma</th>":""}</tr></thead><tbody>${
+      data.slice().reverse().map(r => { const e = em ? em[r[0].slice(0,7)] : undefined;
+        return `<tr><td>${period(r[0], ind.freq)}</td><td>${fmt(r[1], ind.decimals)}</td>${em?`<td>${e!=null?fmt(e,2):"–"}</td><td>${e!=null?fmtSigned(r[1]-e,2):"–"}</td>`:""}</tr>`; }).join("")
+    }</tbody></table></div>`;
+  } else {
+    lineChart(dv, ind, data, exp);
+  }
+}
+
+function niceTicks(lo, hi, n){
+  const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1,2,2.5,5,10].map(s => s*mag).find(s => span/s <= n) || 10*mag;
+  const t = []; for (let v = Math.ceil(lo/step)*step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(10));
+  return {ticks: t, step};
+}
+
+function lineChart(el, ind, data, exp){
+  const W = Math.max(320, el.clientWidth || 900), H = 320, m = {l:56, r:16, t:12, b:28};
+  const all = data.map(r => r[1]).concat(exp ? exp.map(r => r[1]) : []);
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const padv = (hi - lo) * 0.08 || 1; lo -= padv; hi += padv;
+  if (lo > 0 && lo < (hi - lo) * 0.25 && ind.unit === "%") lo = 0;
+  const {ticks} = niceTicks(lo, hi, 5); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length-1]);
+  const t0 = new Date(data[0][0]).getTime(), t1 = new Date(data[data.length-1][0]).getTime() || t0 + 1;
+  const X = d => m.l + (new Date(d).getTime() - t0) / ((t1 - t0) || 1) * (W - m.l - m.r);
+  const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const path = rows => rows.map((r, i) => (i ? "L" : "M") + X(r[0]).toFixed(1) + " " + Y(r[1]).toFixed(1)).join("");
+  // x ekseni: yıl başları ya da ay başları
+  const spanDays = (t1 - t0) / 864e5, xt = [];
+  const sd = new Date(t0), ed = new Date(t1);
+  if (spanDays > 900) { for (let y = sd.getFullYear() + (sd.getMonth() > 0 || sd.getDate() > 1 ? 1 : 0); y <= ed.getFullYear(); y++) xt.push([`${y}-01-01`, String(y)]); }
+  else { const step = spanDays > 400 ? 3 : 1; const c = new Date(sd.getFullYear(), sd.getMonth() + 1, 1);
+    while (c <= ed) { if (c.getMonth() % step === 0) xt.push([c.toISOString().slice(0,10), AY_K[c.getMonth()] + (c.getMonth()===0 ? " "+c.getFullYear() : "")]); c.setMonth(c.getMonth() + 1); } }
+  const thin = Math.ceil(xt.length / Math.max(2, Math.floor((W - m.l) / 70)));
+  const yTicks = ticks.map(v => `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?"var(--axis)":"var(--grid)"}" stroke-width="1"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink-2)" style="font-variant-numeric:tabular-nums">${fmt(v, Math.abs(v) >= 100 ? 0 : (ticks[1]-ticks[0]) < 1 ? 2 : 1)}</text>`).join("");
+  const xTicks = xt.filter((_, i) => i % thin === 0).map(([d, l]) => `<text x="${X(d)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--ink-2)">${l}</text>`).join("");
+  const li = data[data.length-1];
+  const expPath = exp && exp.length > 1 ? `<path d="${path(exp)}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>` : "";
+  el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${ind.title} zaman serisi grafiği">
+      ${yTicks}${xTicks}
+      <line x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}" stroke="var(--axis)"/>
+      ${expPath}
+      <path d="${path(data)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${X(li[0])}" cy="${Y(li[1])}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
+      <g id="xh" style="display:none"><line id="xhl" y1="${m.t}" y2="${H-m.b}" stroke="var(--axis)" stroke-dasharray="3 3"/><circle id="xhc" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/><circle id="xhe" r="4" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2" style="display:none"/></g>
+      <rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent" id="hit"/>
+    </svg><div class="tip" id="tip"></div></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector("#tip"), xh = el.querySelector("#xh");
+  const em = exp ? Object.fromEntries(exp.map(r => [r[0].slice(0,7), r[1]])) : null;
+  const xs = data.map(r => X(r[0]));
+  function move(evt){
+    const pt = svg.getBoundingClientRect(), sx = (evt.clientX - pt.left) * W / pt.width;
+    let i = 0, best = Infinity; xs.forEach((x, k) => { const dd = Math.abs(x - sx); if (dd < best) { best = dd; i = k; } });
+    const r = data[i]; xh.style.display = "";
+    el.querySelector("#xhl").setAttribute("x1", xs[i]); el.querySelector("#xhl").setAttribute("x2", xs[i]);
+    const c = el.querySelector("#xhc"); c.setAttribute("cx", xs[i]); c.setAttribute("cy", Y(r[1]));
+    const e = em ? em[r[0].slice(0,7)] : undefined, ce = el.querySelector("#xhe");
+    if (e != null) { ce.style.display = ""; ce.setAttribute("cx", xs[i]); ce.setAttribute("cy", Y(e)); } else ce.style.display = "none";
+    tip.innerHTML = `<div style="color:var(--ink-2)">${period(r[0], ind.freq)}</div><b>${fmt(r[1], ind.decimals)} ${ind.unit}</b>${e != null ? `<div>Beklenti ${fmt(e,2)} · sapma ${fmtSigned(r[1]-e,2)}</div>` : ""}`;
+    tip.style.display = "block";
+    const px = xs[i] * pt.width / W, tw = tip.offsetWidth;
+    tip.style.left = (px + 16 + tw > pt.width ? px - tw - 16 : px + 16) + "px";
+    tip.style.top = "8px";
+  }
+  const hit = el.querySelector("#hit");
+  hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
+  hit.addEventListener("pointerleave", () => { xh.style.display = "none"; tip.style.display = "none"; });
+}
+
+window.addEventListener("resize", () => { if (detailState && document.getElementById("dlg").open && detailState.view === "chart") drawDetail(); });
+document.getElementById("dlg").addEventListener("click", e => { if (e.target.id === "dlg") e.target.close(); });
+
+// ---------- yükleme ----------
+async function load(){
+  if (window.__EMBED__) { DATA = window.__EMBED__.latest; render(); return; }
+  try {
+    const r = await fetch("data/latest.json", {cache: "no-cache"});
+    DATA = await r.json(); render();
+  } catch (e) {
+    document.getElementById("main").innerHTML = `<p style="color:var(--bad)">Veri yüklenemedi: ${e}. İlk otomatik güncelleme henüz çalışmamış olabilir.</p>`;
+  }
+}
+load();
+})();
+</script>
+</body>
+</html>
