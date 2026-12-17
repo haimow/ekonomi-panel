@@ -275,6 +275,118 @@ def merge_history(old: list[list], new: list[list]) -> list[list]:
     return sorted([d, v] for d, v in m.items())
 
 
+SGK_URL = "https://www.sgk.gov.tr/download/downloadfilestatistic?k=3&y={y}&m={m}"  # k=3: Mali İstatistikler
+SGK_AYLAR = ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"]
+_sgk_cache: dict | None = None
+
+
+def _xlsx_sheet(z, prefix: str) -> list[dict]:
+    """xlsx içinden adı prefix ile başlayan sayfayı {sütun: değer} satırları olarak döndürür."""
+    ss = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<si>(.*?)</si>", z.read("xl/sharedStrings.xml").decode("utf-8"), re.S)]
+    wb = z.read("xl/workbook.xml").decode("utf-8")
+    rels = z.read("xl/_rels/workbook.xml.rels").decode("utf-8")
+    rid = next(r for n, r in re.findall(r'<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"', wb) if n.startswith(prefix))
+    tgt = re.search(r'<Relationship [^>]*Id="%s"[^>]*Target="([^"]+)"' % rid, rels) or re.search(r'<Relationship [^>]*Target="([^"]+)"[^>]*Id="%s"' % rid, rels)
+    x = z.read("xl/" + tgt.group(1).replace("/xl/", "").lstrip("/")).decode("utf-8")
+    rows = []
+    for row in re.findall(r"<row [^>]*>(.*?)</row>", x, re.S):
+        cells = {}
+        for col, attrs, body in re.findall(r'<c r="([A-Z]+)\d+"([^>]*?)(?:/>|>(.*?)</c>)', row, re.S):
+            v = re.search(r"<v>([^<]*)</v>", body or "")
+            if v:
+                cells[col] = ss[int(v.group(1))] if 't="s"' in attrs else v.group(1)
+        rows.append(cells)
+    return rows
+
+
+def _sgk_months(z, year: int) -> dict[str, dict[str, float]]:
+    """Tablo 28 ve 29'daki aylık satırlar: {"YYYY-MM-01": {"prim", "odeme", "gelir", "gider"}} (bin TL)."""
+    def col(rows, pattern):
+        for r in rows[:12]:
+            for c, v in r.items():
+                if re.match(pattern, str(v).strip(), re.I):
+                    return c
+        raise RuntimeError(f"SGK tablosunda başlık bulunamadı: {pattern}")
+    out: dict[str, dict[str, float]] = {}
+    for prefix, fields in (("29-", {"prim": r"(Devlet Katkısı Hariç\s+)?Prim Gelirleri\s", "odeme": r"Toplam Ödeme"}),
+                           ("28-", {"gelir": r"Toplam\s+Total", "gider": r"Giderler"})):
+        rows = _xlsx_sheet(z, prefix)
+        cols = {k: col(rows, p) for k, p in fields.items()}
+        for r in rows:
+            ay = str(r.get("B", "")).strip().lower().split("-")[0].strip()
+            if ay not in SGK_AYLAR:
+                continue
+            try:
+                vals = {k: float(r[c]) for k, c in cols.items()}
+            except (KeyError, ValueError):
+                continue  # henüz yayımlanmamış ay
+            out.setdefault(f"{year}-{SGK_AYLAR.index(ay) + 1:02d}-01", {}).update(vals)
+    return {d: v for d, v in out.items() if len(v) == 4}
+
+
+def fetch_sgk() -> dict[str, list[list]]:
+    """SGK aylık mali istatistik bülteni (Excel). Son yayımlanan ay bulunur; önceki 4 yılın aralık bültenleriyle
+    aylık seri kurulur. Dönüş: {"karsilama12": [[tarih, %]], "denge12": [[tarih, milyar TL]]}."""
+    global _sgk_cache
+    if _sgk_cache is not None:
+        return _sgk_cache
+    import io
+    import zipfile
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None  # yayımlanmamış ay yönlendirme döndürür
+    opener = urllib.request.build_opener(NoRedirect)
+
+    def get(y, m):
+        req = urllib.request.Request(SGK_URL.format(y=y, m=m), headers={"User-Agent": "Mozilla/5.0"})
+        try:
+            with opener.open(req, timeout=60) as r:
+                data = r.read()
+        except urllib.error.HTTPError:
+            return None
+        return zipfile.ZipFile(io.BytesIO(data)) if data[:2] == b"PK" else None
+
+    today = datetime.now(TZ).date()
+    months: dict[str, dict[str, float]] = {}
+    latest = None
+    for back in range(0, 6):  # son yayımlanan ayı bul (genellikle 2-3 ay gecikmeli)
+        y, m = today.year, today.month - back
+        if m <= 0:
+            y, m = y - 1, m + 12
+        z = get(y, m)
+        if z:
+            months.update(_sgk_months(z, y))
+            latest = y
+            break
+    if latest is None:
+        raise RuntimeError("SGK bülteni indirilemedi")
+    for y in range(latest - 4, latest):
+        z = get(y, 12)
+        if z:
+            months.update(_sgk_months(z, y))
+        time.sleep(0.5)
+    ds = sorted(months)
+    kars, denge = [], []
+    for i in range(11, len(ds)):
+        w = ds[i - 11 : i + 1]
+        # 12 ardışık ay değilse (eksik bülten) hesaplama
+        y0, m0 = map(int, w[0][:7].split("-"))
+        y1, m1 = map(int, w[-1][:7].split("-"))
+        if (y1 - y0) * 12 + (m1 - m0) != 11:
+            continue
+        p = sum(months[d]["prim"] for d in w)
+        o = sum(months[d]["odeme"] for d in w)
+        g = sum(months[d]["gelir"] for d in w)
+        gd = sum(months[d]["gider"] for d in w)
+        kars.append([w[-1], round(p / o * 100, 4)])
+        denge.append([w[-1], round((g - gd) / 1e6, 4)])
+    if not kars:
+        raise RuntimeError("SGK verisi 12 aylık hesap için yetersiz")
+    _sgk_cache = {"karsilama12": kars, "denge12": denge}
+    return _sgk_cache
+
+
 def fetch_gold() -> list[list]:
     """Günlük ons altın ($). Önce Yahoo Finance (GC=F), olmazsa Stooq (XAU/USD)."""
     hdr = {"User-Agent": "Mozilla/5.0 (ekonomi-panel)", "Accept": "*/*"}
@@ -436,6 +548,8 @@ def main() -> int:
                 prev_file = OUT / "series" / f"{ind['id']}.json"
                 if prev_file.exists():
                     rows = merge_history(json.loads(prev_file.read_text(encoding="utf-8")), rows)
+            if rows is None and ind.get("market") == "sgk":
+                rows = fetch_sgk()[ind["field"]]
             if rows is None and ind.get("market") == "gold":
                 rows = fetch_gold()
             if rows is None:
