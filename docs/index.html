@@ -155,6 +155,8 @@ section h2::after{content:"";flex:1;height:1px;background:var(--grid)}
 .info:hover,.card.info-open .info{color:var(--accent);border-color:var(--accent)}
 .info-pop{display:none;position:absolute;top:32px;left:10px;right:10px;z-index:4;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.45;color:var(--ink);font-weight:400;box-shadow:0 6px 22px rgba(0,0,0,.28);cursor:default}
 .info-pop b{font-weight:650}
+.info-pop .f{font-weight:600;margin-bottom:4px;padding-left:8px;border-left:2px solid var(--accent)}
+.info-pop .f:last-of-type{margin-bottom:7px}
 .card.info-open{z-index:4}
 .card.info-open .info-pop{display:block}
 @media (hover:hover){.card:has(.info:hover){z-index:4}.info:hover + .info-pop{display:block}}
@@ -275,14 +277,14 @@ function sparkline(pts, w, h, {area=false}={}){
 
 // ---------- (i) hesap açıklamaları (scripts/fetch_evds.py ve config/indicators.json'daki gerçek hesaptan) ----------
 const HESAP = {
-  tufe_yillik: "Hesap: TÜFE genel endeksinin önceki yılın aynı ayına göre yüzde değişimi (EVDS yıllık % değişim formülü).",
+  tufe_yillik: "Hesap: EVDS yıllık % değişim formülüyle, TÜFE genel endeksinden.",
   politika: "Hesap yok: TCMB'nin açıkladığı 1 hafta repo oranı. Aylık seride her ay, o ayın sonunda geçerli karar gösterilir; içinde bulunulan ayda bugünkü oran.",
-  reel_faiz: "Hesap: aynı ayın politika faizi − Piyasa Katılımcıları Anketi'ndeki 12 ay sonrası TÜFE beklentisi. Basit farktır, bileşik (Fisher) düzeltme yapılmaz.",
+  reel_faiz: "Hesap: aynı ayın iki değeri arasındaki basit fark; bileşik (Fisher) düzeltme yapılmaz. Beklenti TCMB Piyasa Katılımcıları Anketi'nden.",
   usdtry: "Hesap yok: TCMB'nin günlük gösterge kuru (döviz alış), yayımlandığı gibi.",
-  cari_12a: "Hesap: aylık cari dengenin son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar $'a çevrilir.",
-  tufe_aylik: "Hesap: TÜFE genel endeksinin önceki aya göre yüzde değişimi (EVDS formülü). Beklenti: Piyasa Katılımcıları Anketi'nin cari ay TÜFE beklentisi; sapma = gerçekleşen − beklenti.",
-  tufe_ort12: "Hesap: aylık TÜFE değişimlerinden endeks kurulur; son 12 ayın endeks ortalaması önceki 12 ayın ortalamasına bölünür, eksi 1 (TÜİK yöntemi).",
-  yiufe: "Hesap: Yİ-ÜFE endeksinin önceki yılın aynı ayına göre yüzde değişimi (EVDS yıllık % değişim formülü).",
+  cari_12a: "Hesap: aylık cari dengeler EVDS 12 aylık toplam formülüyle toplanır, milyar $'a çevrilir.",
+  tufe_aylik: "Hesap: EVDS önceki döneme göre % değişim formülüyle. Beklenti: Piyasa Katılımcıları Anketi'nin cari ay TÜFE beklentisi.",
+  tufe_ort12: "Hesap: panelde, aylık TÜFE değişimlerinden kurulan endeksle (TÜİK yöntemi).",
+  yiufe: "Hesap: EVDS yıllık % değişim formülüyle, Yİ-ÜFE endeksinden.",
   beklenti_pka12: "Hesap yok: TCMB Piyasa Katılımcıları Anketi'ndeki 12 ay sonrası yıllık TÜFE beklentisi, yayımlandığı gibi.",
   beklenti_hane12: "Hesap yok: TCMB Sektörel Enflasyon Beklentileri anketindeki hanehalkı 12 ay sonrası enflasyon beklentisi, yayımlandığı gibi.",
   aofm: "Hesap yok: TCMB'nin günlük yayımladığı ağırlıklı ortalama fonlama maliyeti.",
@@ -292,33 +294,53 @@ const HESAP = {
   eurtry: "Hesap yok: TCMB'nin günlük gösterge kuru (döviz alış), yayımlandığı gibi.",
   rek: "Hesap yok: TCMB'nin TÜFE bazlı reel efektif kur endeksi, yayımlandığı gibi.",
   rezerv: "Hesap yok: TCMB'nin haftalık brüt rezerv toplamı; yalnızca milyar $'a çevrilir.",
-  dyy_12a: "Hesap: aylık net doğrudan yatırımların son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar $'a çevrilir.",
-  yabanci_hisse: "Hesap yok: yurt dışı yerleşiklerin haftalık net hisse senedi işlemi, yayımlandığı gibi. \"Son 4 hafta toplamı\" satırı: son 4 haftalık değerin toplamı.",
-  yabanci_dibs: "Hesap yok: yurt dışı yerleşiklerin haftalık net DİBS işlemi, yayımlandığı gibi. \"Son 4 hafta toplamı\" satırı: son 4 haftalık değerin toplamı.",
+  dyy_12a: "Hesap: ödemeler dengesi finans hesabı tanımı; aylık değerler EVDS 12 aylık toplam formülüyle toplanır, milyar $'a çevrilir.",
+  yabanci_hisse: "Hesap yok: haftalık net işlem TCMB'de yayımlandığı gibi. \"Son 4 hafta toplamı\" satırı panelde hesaplanır.",
+  yabanci_dibs: "Hesap yok: haftalık net işlem TCMB'de yayımlandığı gibi. \"Son 4 hafta toplamı\" satırı panelde hesaplanır.",
   kv_dis_borc: "Hesap yok: TCMB'nin yayımladığı kısa vadeli dış borç stoku; yalnızca milyar $'a çevrilir.",
-  butce_12a: "Hesap: aylık genel bütçe dengesinin son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar TL'ye çevrilir.",
-  faizdisi_12a: "Hesap: aylık faiz dışı dengenin son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar TL'ye çevrilir.",
+  butce_12a: "Hesap: aylık genel bütçe dengeleri EVDS 12 aylık toplam formülüyle toplanır, milyar TL'ye çevrilir.",
+  faizdisi_12a: "Hesap: aylık faiz dışı dengeler EVDS 12 aylık toplam formülüyle toplanır, milyar TL'ye çevrilir.",
   ic_borc: "Hesap yok: merkezi yönetim iç borç stoku, yayımlandığı gibi; yalnızca milyar TL'ye çevrilir.",
-  gsyh: "Hesap: zincirlenmiş hacim GSYH'nin önceki yılın aynı çeyreğine göre yüzde değişimi (EVDS yıllık % değişim formülü).",
-  sanayi: "Hesap: takvim etkisinden arındırılmış sanayi üretim endeksinin önceki yılın aynı ayına göre yüzde değişimi (EVDS formülü).",
-  issizlik: "Hesap yok: TÜİK'in mevsim etkisinden arındırılmış işsizlik oranı, yayımlandığı gibi.",
+  gsyh: "Hesap: EVDS yıllık % değişim formülüyle, zincirlenmiş hacim GSYH'den.",
+  sanayi: "Hesap: EVDS yıllık % değişim formülüyle, takvim etkisinden arındırılmış endeksten.",
+  issizlik: "Hesap yok: TÜİK'in mevsim etkisinden arındırılmış oranı, yayımlandığı gibi.",
   kko: "Hesap yok: TCMB'nin mevsim etkisinden arındırılmış kapasite kullanım oranı, yayımlandığı gibi.",
   rkge: "Hesap yok: TCMB'nin mevsim etkisinden arındırılmış Reel Kesim Güven Endeksi, yayımlandığı gibi.",
   tuketici_guven: "Hesap yok: TÜİK-TCMB tüketici güven endeksi, yayımlandığı gibi.",
   brent: "Hesap yok: EVDS'deki günlük Brent petrol fiyatı ($/varil), yayımlandığı gibi.",
   altin_ons: "Hesap yok: COMEX altın vadeli (GC=F) gün sonu kapanışı (Yahoo Finance); ulaşılamazsa Stooq XAU/USD.",
-  altin_gram: "Hesap: ons altın × o gün geçerli son TCMB USD/TL kuru ÷ 31,1035 (bir onstaki gram).",
-  altin_tam: "Hesap: gram has altın × 7,016 g × 0,916 (22 ayar ziynet tam altının has değeri).",
+  altin_gram: "Hesap: panelde, her gün o güne kadarki son TCMB USD/TL kuruyla. 31,1035 bir onstaki gram sayısıdır.",
+  altin_tam: "Hesap: panelde; 7,016 g ziynet tam altının ağırlığı, 0,916 22 ayarın saflık oranıdır.",
   fed: "Hesap yok: BIS'in Fed politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi.",
   ecb: "Hesap yok: BIS'in ECB politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi."
 };
-const NOT_GOSTERME = new Set(["reel_faiz"]); // notu hesap cümlesiyle aynı
+// Formül satırları: açıklamanın başında gösterilir (değerin tanımı ya da panelin yaptığı hesap)
+const FORMUL_SATIR = {
+  tufe_yillik: ["Yıllık TÜFE = (Bu ayın TÜFE endeksi ÷ Geçen yılın aynı ayının endeksi − 1) × 100"],
+  reel_faiz: ["Reel politika faizi = Politika faizi − 12 ay sonrası TÜFE beklentisi (piyasa)"],
+  cari_12a: ["Cari denge = Mal dengesi + Hizmet dengesi + Birincil gelir dengesi + İkincil gelir dengesi", "12 aylık değer = Son 12 ayın cari dengelerinin toplamı"],
+  tufe_aylik: ["Aylık TÜFE = (Bu ayın TÜFE endeksi ÷ Önceki ayın endeksi − 1) × 100", "Sapma = Gerçekleşen − Beklenti"],
+  tufe_ort12: ["12 aylık ortalama = (Son 12 ayın endeks ortalaması ÷ Önceki 12 ayın endeks ortalaması − 1) × 100"],
+  yiufe: ["Yıllık Yİ-ÜFE = (Bu ayın Yİ-ÜFE endeksi ÷ Geçen yılın aynı ayının endeksi − 1) × 100"],
+  dyy_12a: ["Net doğrudan yatırım = Türkiye'den yurt dışına giden yatırım − Türkiye'ye gelen yatırım", "12 aylık değer = Son 12 ayın toplamı"],
+  yabanci_hisse: ["Son 4 hafta toplamı = Son 4 haftanın net işlemlerinin toplamı"],
+  yabanci_dibs: ["Son 4 hafta toplamı = Son 4 haftanın net işlemlerinin toplamı"],
+  butce_12a: ["Bütçe dengesi = Bütçe gelirleri − Bütçe giderleri", "12 aylık değer = Son 12 ayın toplamı"],
+  faizdisi_12a: ["Faiz dışı denge = Bütçe gelirleri − (Bütçe giderleri − Faiz giderleri)", "12 aylık değer = Son 12 ayın toplamı"],
+  gsyh: ["Büyüme = (Bu çeyreğin GSYH'si ÷ Geçen yılın aynı çeyreğinin GSYH'si − 1) × 100"],
+  sanayi: ["Yıllık değişim = (Bu ayın üretim endeksi ÷ Geçen yılın aynı ayının endeksi − 1) × 100"],
+  issizlik: ["İşsizlik oranı = İşsiz sayısı ÷ İşgücü × 100"],
+  altin_gram: ["Gram altın = Ons altın ($) × USD/TL ÷ 31,1035"],
+  altin_tam: ["Tam altın = Gram has altın × 7,016 × 0,916"]
+};
+const NOT_GOSTERME = new Set(["reel_faiz"]); // notu formül satırıyla aynı
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 function infoBadge(ind){
   const h = HESAP[ind.id], n = ind.note && !NOT_GOSTERME.has(ind.id) ? ind.note : "";
   if (!h && !n) return "";
   const txt = [h, n].filter(Boolean).join(" ");
-  const html = esc(txt).replace(/^(Hesap yok:|Hesap:)/, "<b>$1</b>");
+  const f = (FORMUL_SATIR[ind.id] || []).map(x => `<div class="f">${esc(x)}</div>`).join("");
+  const html = f + esc(txt).replace(/^(Hesap yok:|Hesap:)/, "<b>$1</b>");
   return `<span class="info" role="button" tabindex="0" aria-label="Nasıl hesaplanıyor?" aria-expanded="false">i</span><div class="info-pop" role="note">${html}</div>`;
 }
 
