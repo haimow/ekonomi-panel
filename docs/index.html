@@ -312,7 +312,17 @@ const HESAP = {
   altin_gram: "Hesap: panelde, her gün o güne kadarki son TCMB USD/TL kuruyla. 31,1035 bir onstaki gram sayısıdır.",
   altin_tam: "Hesap: panelde; 7,016 g ziynet tam altının ağırlığı, 0,916 22 ayarın saflık oranıdır.",
   fed: "Hesap yok: BIS'in Fed politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi.",
-  ecb: "Hesap yok: BIS'in ECB politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi."
+  ecb: "Hesap yok: BIS'in ECB politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi.",
+  kc_oran: "Hesap: panelde, aynı ayın Takasbank çek takas verisinden.",
+  kc_adet: "Hesap yok: bankalara ibraz edilip karşılıksız işlemi yapılan çek sayısı, Takasbank verisi (EVDS), yayımlandığı gibi.",
+  kc_tutar: "Hesap yok: karşılıksız işlemi yapılan çeklerin tutarı, Takasbank verisi (EVDS); yalnızca milyar TL'ye çevrilir.",
+  kapanan_12a: "Hesap: TOBB'un aylık kapanan şirket ve kooperatif sayıları EVDS 12 aylık toplam formülüyle toplanır.",
+  kapanan_kurulan: "Hesap: panelde, TOBB'un 12 aylık kapanan ve kurulan şirket toplamlarından.",
+  npl_oran: "Hesap: panelde, TCMB'nin haftalık bankacılık verisinden (Seçilmiş Kredi Büyüklükleri, yurt içi şubeler). Brüt kredi, canlı krediler ile takipteki kredilerin toplamıdır. Seri Haziran 2024'te başlar; 5 yıl göstergesi bu kısa dönemi kapsar.",
+  npl_tutar: "Hesap: panelde, TCMB'nin haftalık verisindeki iki takipteki kredi kalemi toplanır, milyar TL'ye çevrilir. Seri Haziran 2024'te başlar; 5 yıl göstergesi bu kısa dönemi kapsar.",
+  npl_ticari: "Hesap: panelde, TCMB'nin haftalık bankacılık verisinden. Ticari ve diğer krediler; şirketlere, finansal kuruluşlara ve yurt dışına kullandırılan kredileri kapsar. Seri Haziran 2024'te başlar; 5 yıl göstergesi bu kısa dönemi kapsar.",
+  npl_bireysel: "Hesap: panelde, TCMB'nin haftalık bankacılık verisinden. Seri Haziran 2024'te başlar; 5 yıl göstergesi bu kısa dönemi kapsar.",
+  npl_kart: "Hesap: panelde, TCMB'nin haftalık bankacılık verisinden. Kurumsal kartlar dahil değildir. Seri Haziran 2024'te başlar; 5 yıl göstergesi bu kısa dönemi kapsar."
 };
 // Formül satırları: açıklamanın başında gösterilir (değerin tanımı ya da panelin yaptığı hesap)
 const FORMUL_SATIR = {
@@ -331,7 +341,15 @@ const FORMUL_SATIR = {
   sanayi: ["Yıllık değişim = (Bu ayın üretim endeksi ÷ Geçen yılın aynı ayının endeksi − 1) × 100"],
   issizlik: ["İşsizlik oranı = İşsiz sayısı ÷ İşgücü × 100"],
   altin_gram: ["Gram altın = Ons altın ($) × USD/TL ÷ 31,1035"],
-  altin_tam: ["Tam altın = Gram has altın × 7,016 × 0,916"]
+  altin_tam: ["Tam altın = Gram has altın × 7,016 × 0,916"],
+  kc_oran: ["Karşılıksız çek oranı = Karşılıksız çek tutarı ÷ Bankalara ibraz edilen çek tutarı × 100"],
+  kapanan_12a: ["12 aylık değer = Son 12 ayda kapanan şirket ve kooperatiflerin toplamı"],
+  kapanan_kurulan: ["Oran = Son 12 ayda kapanan şirket sayısı ÷ Son 12 ayda kurulan şirket sayısı × 100"],
+  npl_oran: ["NPL oranı = Takipteki krediler ÷ (Canlı krediler + Takipteki krediler) × 100", "Takipteki krediler = Takipteki tüketici kredileri ve bireysel kartlar + Takipteki ticari ve diğer krediler"],
+  npl_tutar: ["Takipteki krediler = Takipteki tüketici kredileri ve bireysel kartlar + Takipteki ticari ve diğer krediler"],
+  npl_ticari: ["Takip oranı = Takipteki ticari krediler ÷ (Canlı ticari ve diğer krediler + Takipteki ticari krediler) × 100"],
+  npl_bireysel: ["Takip oranı = Takipteki tüketici kredileri ve kartlar ÷ (Canlı tüketici kredileri ve kartlar + Takipteki olanlar) × 100"],
+  npl_kart: ["Takip oranı = Takipteki bireysel kart borcu ÷ (Canlı bireysel kart borcu + Takipteki bireysel kart borcu) × 100"]
 };
 const NOT_GOSTERME = new Set(["reel_faiz"]); // notu formül satırıyla aynı
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -424,7 +442,7 @@ function render(){
   const sira = siraOku() || {};
   Object.keys(byS).forEach(k => { const o = sira[k]; if (!o) return; const ix = id => { const i = o.indexOf(id); return i < 0 ? 1e6 : i; }; byS[k] = byS[k].map((x, n) => [x, n]).sort((a, b) => (ix(a[0].id) - ix(b[0].id)) || (a[1] - b[1])).map(x => x[0]); });
   const secs = DATA.sections.filter(s => byS[s.id]);
-  const KISA = {manset:"Manşet", enflasyon:"Enflasyon", faiz:"Faiz", dis:"Döviz ve dış denge", kamu:"Kamu maliyesi", reel:"Büyüme ve istihdam", kuresel:"Küresel"};
+  const KISA = {manset:"Manşet", enflasyon:"Enflasyon", faiz:"Faiz", dis:"Döviz ve dış denge", kamu:"Kamu maliyesi", reel:"Büyüme ve istihdam", risk:"Ödeme güçlüğü", kuresel:"Küresel"};
   document.getElementById("navin").innerHTML =
     (cal.length ? `<a href="#takvim" data-s="takvim">Takvim</a>` : "") +
     secs.map(s => `<a href="#${s.id}" data-s="${s.id}">${KISA[s.id] || s.title}${s.id !== "manset" ? `<span class="n">${byS[s.id].length}</span>` : ""}</a>`).join("") +

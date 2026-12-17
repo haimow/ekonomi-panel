@@ -99,6 +99,9 @@ def fetch_series(ind: dict, key: str) -> list[list]:
         v *= ind.get("scale", 1)
         rows.append([parse_period(it["Tarih"]), round(v, 6)])
     rows.sort(key=lambda r: r[0])
+    if str(ind.get("formula")) == "8":
+        # 12 aylık toplamın ilk 11 değeri eksik pencereyle hesaplanır; atılır.
+        rows = rows[11:]
     if not rows:
         raise RuntimeError("seri boş döndü (kod veya formül hatalı olabilir)")
     return rows
@@ -183,6 +186,22 @@ def real_rate(a: list[list], b: list[list]) -> list[list]:
     # en son beklenti varsa ve manuel faiz daha yeniyse onu da kullan
     if a and b and a[-1][0][:7] > (out[-1][0][:7] if out else ""):
         out.append([a[-1][0][:7] + "-01", round(a[-1][1] - b[-1][1], 4)])
+    return out
+
+
+def ratio(ind: dict, raw: dict) -> list[list]:
+    """Aynı tarihli değerlerden (pay toplamı ÷ payda toplamı) × mult. Payda yoksa pay toplamı × mult."""
+    keys = ind["num"] + ind.get("den", [])
+    if any(not raw.get(k) for k in keys):
+        return []
+    maps = {k: dict((d, v) for d, v in raw[k]) for k in keys}
+    dates = sorted(set.intersection(*(set(m) for m in maps.values())))
+    out = []
+    for d in dates:
+        num = sum(maps[k][d] for k in ind["num"])
+        den = sum(maps[k][d] for k in ind.get("den", [])) if ind.get("den") else 1
+        if den:
+            out.append([d, round(num / den * ind.get("mult", 1), 6)])
     return out
 
 
@@ -387,6 +406,12 @@ def main() -> int:
             g = raw.get(ind["inputs"][0])
             if g:
                 raw[ind["id"]] = [[d, round(v * 7.016 * 0.916, 2)] for d, v in g]
+            else:
+                errors[ind["id"]] = "girdi serisi eksik"
+        elif ind.get("derived") == "ratio":
+            rows = ratio(ind, raw)
+            if rows:
+                raw[ind["id"]] = rows
             else:
                 errors[ind["id"]] = "girdi serisi eksik"
         elif ind.get("derived") == "avg12":
