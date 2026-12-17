@@ -219,6 +219,62 @@ def avg12(monthly: list[list]) -> list[list]:
     return out
 
 
+RM_LIST_URL = "https://www.riskmerkezi.org/istatistiki-raporlar-liste/2565"
+RM_FILE_KEY = "Kesidecilerin-Gecmis-Donemlere"
+_rm_cache: dict | None = None
+
+
+def fetch_riskmerkezi() -> dict[str, list[list]]:
+    """TBB Risk Merkezi aylık çek bülteni listesinden en yeni 'keşidecilerin geçmiş dönemlere ilişkin durumu'
+    Excel'ini bulur, okur. Dosya adı her ay değiştiği için bağlantı liste sayfasından yakalanır.
+    Dönüş: {"adet": [[tarih, v]], "kisi": [...], "tekrar12": [...]} (son 13 ay)."""
+    global _rm_cache
+    if _rm_cache is not None:
+        return _rm_cache
+    import io
+    import zipfile
+    html = http_text(RM_LIST_URL)
+    links = re.findall(r'href="(/download/node/(\d+)/field_raporlar_ekler/(\d+))"[^>]*title="([^"]+)"', html)
+    links = [l for l in links if RM_FILE_KEY in l[3] and l[3].lower().endswith(".xlsx")]
+    if not links:
+        raise RuntimeError("Risk Merkezi listesinde keşideci Excel'i bulunamadı")
+    href = max(links, key=lambda l: (int(l[1]), int(l[2])))[0]
+    req = urllib.request.Request("https://www.riskmerkezi.org" + href, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        z = zipfile.ZipFile(io.BytesIO(r.read()))
+    ss = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<si>(.*?)</si>", z.read("xl/sharedStrings.xml").decode("utf-8"), re.S)]
+    sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+    out = {"adet": [], "kisi": [], "tekrar12": []}
+    for row in re.findall(r"<row [^>]*>(.*?)</row>", sheet, re.S):
+        cells = {}
+        for col, attrs, body in re.findall(r'<c r="([A-Z]+)\d+"([^>]*?)(?:/>|>(.*?)</c>)', row, re.S):
+            v = re.search(r"<v>([^<]*)</v>", body or "")
+            if v:
+                cells[col] = ss[int(v.group(1))] if 't="s"' in attrs else v.group(1)
+        per = cells.get("C", "").strip()
+        if not re.fullmatch(r"\d{4}-\d{2}", per):
+            continue
+        try:
+            adet, kisi, tekrar = float(cells["D"]), float(cells["E"]), float(cells["H"])
+        except (KeyError, ValueError):
+            continue
+        d = per + "-01"
+        out["adet"].append([d, adet])
+        out["kisi"].append([d, kisi])
+        out["tekrar12"].append([d, round(tekrar, 4)])
+    if len(out["kisi"]) < 6:
+        raise RuntimeError(f"Risk Merkezi tablosu beklenen biçimde değil ({len(out['kisi'])} satır)")
+    _rm_cache = out
+    return out
+
+
+def merge_history(old: list[list], new: list[list]) -> list[list]:
+    """Kaynak yalnızca son 13 ayı veriyor; önceki çalıştırmalarda kaydedilen geçmişle birleştirir (yeni değer öncelikli)."""
+    m = {d: v for d, v in old}
+    m.update({d: v for d, v in new})
+    return sorted([d, v] for d, v in m.items())
+
+
 def fetch_gold() -> list[list]:
     """Günlük ons altın ($). Önce Yahoo Finance (GC=F), olmazsa Stooq (XAU/USD)."""
     hdr = {"User-Agent": "Mozilla/5.0 (ekonomi-panel)", "Accept": "*/*"}
@@ -375,6 +431,11 @@ def main() -> int:
                     log(f"     politika faizi TCMB tablosundan alındı (son karar {dec[-1]})")
                 except Exception as e:
                     log(f"     TCMB faiz tablosu okunamadı ({e}); EVDS aylık serisi kullanılıyor")
+            if rows is None and ind.get("market") == "riskmerkezi":
+                rows = fetch_riskmerkezi()[ind["field"]]
+                prev_file = OUT / "series" / f"{ind['id']}.json"
+                if prev_file.exists():
+                    rows = merge_history(json.loads(prev_file.read_text(encoding="utf-8")), rows)
             if rows is None and ind.get("market") == "gold":
                 rows = fetch_gold()
             if rows is None:

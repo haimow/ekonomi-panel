@@ -41,5 +41,7 @@ Elle yapılması gereken düzenli bir iş yok.
 - Atıl işgücü oranı EVDS'de yok; TÜİK SDMX servisinden eklenecek (ayrı API anahtarı gerekir).
 - Net ve swap hariç net rezerv TCMB tarafından doğrudan yayımlanmaz; analitik bilançodan hesaplanması ikinci aşamada eklenecek.
 - DİBS gösterge faizi ve CDS için ücretsiz resmî günlük kaynak yok.
-- Ödeme güçlüğü bölümünde EVDS'de bulunmayan metrikler eklenmedi: protestolu senet (TCMB yayımı durdu), konkordato ve iflas sayıları, icra dosyaları (Adalet Bakanlığı yıllık), TBB Risk Merkezi negatif kayıtlı kişi sayıları (PDF/Excel rapor), vergi tahsilatının tahakkuka oranı ve SGK prim tahsilat oranı (HMB, GİB ve SGK'nın Excel tabloları; düzenli makine erişimi yok).
+- **TBB Risk Merkezi:** Karşılıksız çeki çıkan kişi sayısı, aylık çek bülteninin ekindeki Excel'den (Tablo 1.1) okunur. Dosya adı her ay değiştiği için bağlantı liste sayfasından (`istatistiki-raporlar-liste/2565`) dosya adındaki "Kesidecilerin-Gecmis-Donemlere" ifadesiyle bulunur. Tablo son 13 ayı verir; geçmiş `docs/data/series/rm_*.json` dosyalarında birikir. Bu Excel ilk kez Ekim 2026 bülteniyle yayımlandı; yayımlanmadığı ay kart "eski veri" olarak kalır.
+- Ödeme güçlüğü bölümünde düzenli kaynağı olmayan metrikler eklenmedi: protestolu senet (TCMB yayımı durdu), konkordato ve iflas sayıları, icra dosyaları (Adalet Bakanlığı yıllık), Risk Merkezi'nin PDF grafik raporları.
+- Vergi tahsilatının tahakkuka oranı: Muhasebat bu veriyi yalnızca il bazında 82 ayrı eski biçim .xls dosyası olarak yayımlıyor; Türkiye toplamı tek dosyada yok. SGK prim tahsilat oranı için düzenli yayımlanan bir tablo bulunamadı.
 - Takipteki kredi kartları TCMB'nin haftalık "Seçilmiş Kredi Büyüklükleri" tablosundan (bie_hpbitablo6) hesaplanır; bu tablo Haziran 2024'te başlar.
