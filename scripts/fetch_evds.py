@@ -225,6 +225,18 @@ _rm_cache: dict | None = None
 
 
 def fetch_riskmerkezi() -> dict[str, list[list]]:
+    """Hata da önbelleğe alınır; aynı kaynağı kullanan ikinci kart yeniden denemez."""
+    global _rm_cache
+    if isinstance(_rm_cache, Exception):
+        raise _rm_cache
+    try:
+        return _fetch_riskmerkezi()
+    except Exception as e:
+        _rm_cache = RuntimeError(str(e))
+        raise
+
+
+def _fetch_riskmerkezi() -> dict[str, list[list]]:
     """TBB Risk Merkezi aylık çek bülteni listesinden en yeni 'keşidecilerin geçmiş dönemlere ilişkin durumu'
     Excel'ini bulur, okur. Dosya adı her ay değiştiği için bağlantı liste sayfasından yakalanır.
     Dönüş: {"adet": [[tarih, v]], "kisi": [...], "tekrar12": [...]} (son 13 ay)."""
@@ -240,7 +252,7 @@ def fetch_riskmerkezi() -> dict[str, list[list]]:
         raise RuntimeError("Risk Merkezi listesinde keşideci Excel'i bulunamadı")
     href = max(links, key=lambda l: (int(l[1]), int(l[2])))[0]
     req = urllib.request.Request("https://www.riskmerkezi.org" + href, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=40) as r:
+    with urllib.request.urlopen(req, timeout=25) as r:
         z = zipfile.ZipFile(io.BytesIO(r.read()))
     ss = [re.sub(r"<[^>]+>", "", m) for m in re.findall(r"<si>(.*?)</si>", z.read("xl/sharedStrings.xml").decode("utf-8"), re.S)]
     sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
@@ -325,6 +337,18 @@ def _sgk_months(z, year: int) -> dict[str, dict[str, float]]:
 
 
 def fetch_sgk() -> dict[str, list[list]]:
+    """Hata da önbelleğe alınır; aynı kaynağı kullanan ikinci kart yeniden denemez."""
+    global _sgk_cache
+    if isinstance(_sgk_cache, Exception):
+        raise _sgk_cache
+    try:
+        return _fetch_sgk()
+    except Exception as e:
+        _sgk_cache = RuntimeError(str(e))
+        raise
+
+
+def _fetch_sgk() -> dict[str, list[list]]:
     """SGK aylık mali istatistik bülteni (Excel). Son yayımlanan ay bulunur; önceki 4 yılın aralık bültenleriyle
     aylık seri kurulur. Dönüş: {"karsilama12": [[tarih, %]], "denge12": [[tarih, milyar TL]]}."""
     global _sgk_cache
@@ -341,10 +365,11 @@ def fetch_sgk() -> dict[str, list[list]]:
     def get(y, m):
         req = urllib.request.Request(SGK_URL.format(y=y, m=m), headers={"User-Agent": "Mozilla/5.0"})
         try:
-            with opener.open(req, timeout=60) as r:
+            with opener.open(req, timeout=25) as r:
                 data = r.read()
         except urllib.error.HTTPError:
-            return None
+            return None  # yayımlanmamış ay (yönlendirme) ya da sunucu hatası
+        # Zaman aşımı veya bağlantı hatası burada yakalanmaz: tüm SGK çekimi tek denemede biter.
         return zipfile.ZipFile(io.BytesIO(data)) if data[:2] == b"PK" else None
 
     today = datetime.now(TZ).date()
