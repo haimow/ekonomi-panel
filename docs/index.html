@@ -149,8 +149,15 @@ section h2::after{content:"";flex:1;height:1px;background:var(--grid)}
 .meter .tick{position:absolute;top:-3px;width:3px;height:10px;border-radius:2px;background:var(--accent);transform:translateX(-50%)}
 .extra{font-size:12px;color:var(--ink-2)}
 .extra b{color:var(--ink);font-weight:600}
-.stale{position:absolute;top:12px;right:12px;font-size:10.5px;font-weight:600;color:var(--warn)}
-.info{position:absolute;top:11px;right:12px;width:16px;height:16px;border-radius:50%;border:1px solid var(--ink-3);color:var(--ink-3);font-size:10px;display:grid;place-items:center;font-weight:700}
+.stale{position:absolute;top:12px;right:58px;font-size:10.5px;font-weight:600;color:var(--warn)}
+.info{position:absolute;top:11px;right:12px;z-index:3;width:16px;height:16px;border-radius:50%;border:1px solid var(--ink-3);color:var(--ink-3);font-size:10px;display:grid;place-items:center;font-weight:700;cursor:help}
+.info::after{content:"";position:absolute;inset:-10px}
+.info:hover,.card.info-open .info{color:var(--accent);border-color:var(--accent)}
+.info-pop{display:none;position:absolute;top:32px;left:10px;right:10px;z-index:4;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.45;color:var(--ink);font-weight:400;box-shadow:0 6px 22px rgba(0,0,0,.28);cursor:default}
+.info-pop b{font-weight:650}
+.card.info-open{z-index:4}
+.card.info-open .info-pop{display:block}
+@media (hover:hover){.card:has(.info:hover){z-index:4}.info:hover + .info-pop{display:block}}
 
 .card.hero{grid-column:span 2;grid-row:span 2}
 .card.hero .front{padding:20px 22px 16px}
@@ -191,7 +198,7 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
   <footer>
     Veriler TCMB Elektronik Veri Dağıtım Sistemi'nden (EVDS 3) her gün otomatik çekilir; TÜİK, HMB ve BIS kaynaklı seriler EVDS üzerinden alınır.
     "5 yıllık aralık" göstergesi son değerin son beş yıldaki gözlemler arasındaki yüzdelik konumudur; iyi ya da kötü yargısı içermez.
-    Ok renkleri yalnızca değişimin yönünü gösterir, yatırım tavsiyesi değildir. Bir karta tıklayınca kart döner ve arka yüzünde geçmiş grafiği, kaynak ve seri kodu görünür; tekrar tıklayınca ya da Esc ile geri döner.
+    Ok renkleri yalnızca değişimin yönünü gösterir, yatırım tavsiyesi değildir. Bir karta tıklayınca kart döner ve arka yüzünde geçmiş grafiği, kaynak ve seri kodu görünür; tekrar tıklayınca ya da Esc ile geri döner. Kartın köşesindeki (i) değerin nasıl hesaplandığını gösterir: "Hesap" panelin ya da EVDS formülünün yaptığı işlemi, "Hesap yok" değerin kaynakta yayımlandığı gibi gösterildiğini belirtir.
   </footer>
 </div>
 
@@ -266,6 +273,55 @@ function sparkline(pts, w, h, {area=false}={}){
     <circle cx="${X(li).toFixed(1)}" cy="${Y(pts[li][1]).toFixed(1)}" r="3.2" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+// ---------- (i) hesap açıklamaları (scripts/fetch_evds.py ve config/indicators.json'daki gerçek hesaptan) ----------
+const HESAP = {
+  tufe_yillik: "Hesap: TÜFE genel endeksinin önceki yılın aynı ayına göre yüzde değişimi (EVDS yıllık % değişim formülü).",
+  politika: "Hesap yok: TCMB'nin açıkladığı 1 hafta repo oranı. Aylık seride her ay, o ayın sonunda geçerli karar gösterilir; içinde bulunulan ayda bugünkü oran.",
+  reel_faiz: "Hesap: aynı ayın politika faizi − Piyasa Katılımcıları Anketi'ndeki 12 ay sonrası TÜFE beklentisi. Basit farktır, bileşik (Fisher) düzeltme yapılmaz.",
+  usdtry: "Hesap yok: TCMB'nin günlük gösterge kuru (döviz alış), yayımlandığı gibi.",
+  cari_12a: "Hesap: aylık cari dengenin son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar $'a çevrilir.",
+  tufe_aylik: "Hesap: TÜFE genel endeksinin önceki aya göre yüzde değişimi (EVDS formülü). Beklenti: Piyasa Katılımcıları Anketi'nin cari ay TÜFE beklentisi; sapma = gerçekleşen − beklenti.",
+  tufe_ort12: "Hesap: aylık TÜFE değişimlerinden endeks kurulur; son 12 ayın endeks ortalaması önceki 12 ayın ortalamasına bölünür, eksi 1 (TÜİK yöntemi).",
+  yiufe: "Hesap: Yİ-ÜFE endeksinin önceki yılın aynı ayına göre yüzde değişimi (EVDS yıllık % değişim formülü).",
+  beklenti_pka12: "Hesap yok: TCMB Piyasa Katılımcıları Anketi'ndeki 12 ay sonrası yıllık TÜFE beklentisi, yayımlandığı gibi.",
+  beklenti_hane12: "Hesap yok: TCMB Sektörel Enflasyon Beklentileri anketindeki hanehalkı 12 ay sonrası enflasyon beklentisi, yayımlandığı gibi.",
+  aofm: "Hesap yok: TCMB'nin günlük yayımladığı ağırlıklı ortalama fonlama maliyeti.",
+  mevduat_tl: "Hesap yok: TCMB'nin haftalık yayımladığı TL mevduat akım faiz oranı (toplam), yayımlandığı gibi.",
+  ticari_kredi: "Hesap yok: TCMB'nin haftalık yayımladığı ticari kredi akım faiz oranı (KMH ve kredi kartı hariç), yayımlandığı gibi.",
+  tuketici_kredi: "Hesap yok: TCMB'nin haftalık yayımladığı tüketici kredisi akım faiz oranı, yayımlandığı gibi.",
+  eurtry: "Hesap yok: TCMB'nin günlük gösterge kuru (döviz alış), yayımlandığı gibi.",
+  rek: "Hesap yok: TCMB'nin TÜFE bazlı reel efektif kur endeksi, yayımlandığı gibi.",
+  rezerv: "Hesap yok: TCMB'nin haftalık brüt rezerv toplamı; yalnızca milyar $'a çevrilir.",
+  dyy_12a: "Hesap: aylık net doğrudan yatırımların son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar $'a çevrilir.",
+  yabanci_hisse: "Hesap yok: yurt dışı yerleşiklerin haftalık net hisse senedi işlemi, yayımlandığı gibi. \"Son 4 hafta toplamı\" satırı: son 4 haftalık değerin toplamı.",
+  yabanci_dibs: "Hesap yok: yurt dışı yerleşiklerin haftalık net DİBS işlemi, yayımlandığı gibi. \"Son 4 hafta toplamı\" satırı: son 4 haftalık değerin toplamı.",
+  kv_dis_borc: "Hesap yok: TCMB'nin yayımladığı kısa vadeli dış borç stoku; yalnızca milyar $'a çevrilir.",
+  butce_12a: "Hesap: aylık genel bütçe dengesinin son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar TL'ye çevrilir.",
+  faizdisi_12a: "Hesap: aylık faiz dışı dengenin son 12 ay toplamı (EVDS 12 aylık toplam formülü), milyar TL'ye çevrilir.",
+  ic_borc: "Hesap yok: merkezi yönetim iç borç stoku, yayımlandığı gibi; yalnızca milyar TL'ye çevrilir.",
+  gsyh: "Hesap: zincirlenmiş hacim GSYH'nin önceki yılın aynı çeyreğine göre yüzde değişimi (EVDS yıllık % değişim formülü).",
+  sanayi: "Hesap: takvim etkisinden arındırılmış sanayi üretim endeksinin önceki yılın aynı ayına göre yüzde değişimi (EVDS formülü).",
+  issizlik: "Hesap yok: TÜİK'in mevsim etkisinden arındırılmış işsizlik oranı, yayımlandığı gibi.",
+  kko: "Hesap yok: TCMB'nin mevsim etkisinden arındırılmış kapasite kullanım oranı, yayımlandığı gibi.",
+  rkge: "Hesap yok: TCMB'nin mevsim etkisinden arındırılmış Reel Kesim Güven Endeksi, yayımlandığı gibi.",
+  tuketici_guven: "Hesap yok: TÜİK-TCMB tüketici güven endeksi, yayımlandığı gibi.",
+  brent: "Hesap yok: EVDS'deki günlük Brent petrol fiyatı ($/varil), yayımlandığı gibi.",
+  altin_ons: "Hesap yok: COMEX altın vadeli (GC=F) gün sonu kapanışı (Yahoo Finance); ulaşılamazsa Stooq XAU/USD.",
+  altin_gram: "Hesap: ons altın × o gün geçerli son TCMB USD/TL kuru ÷ 31,1035 (bir onstaki gram).",
+  altin_tam: "Hesap: gram has altın × 7,016 g × 0,916 (22 ayar ziynet tam altının has değeri).",
+  fed: "Hesap yok: BIS'in Fed politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi.",
+  ecb: "Hesap yok: BIS'in ECB politika faizi serisi (EVDS üzerinden), aylık, yayımlandığı gibi."
+};
+const NOT_GOSTERME = new Set(["reel_faiz"]); // notu hesap cümlesiyle aynı
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+function infoBadge(ind){
+  const h = HESAP[ind.id], n = ind.note && !NOT_GOSTERME.has(ind.id) ? ind.note : "";
+  if (!h && !n) return "";
+  const txt = [h, n].filter(Boolean).join(" ");
+  const html = esc(txt).replace(/^(Hesap yok:|Hesap:)/, "<b>$1</b>");
+  return `<span class="info" role="button" tabindex="0" aria-label="Nasıl hesaplanıyor?" aria-expanded="false">i</span><div class="info-pop" role="note">${html}</div>`;
+}
+
 // ---------- kartlar ----------
 function card(ind){
   const [ld, lv] = ind.last;
@@ -283,13 +339,14 @@ function card(ind){
   if (ind.next_meeting) extra += `<div class="extra">Sonraki PPK <b>${period(ind.next_meeting, "D")}</b></div>`;
   if (ind.roll) extra += `<div class="extra">Son ${ind.roll.n} hafta toplamı <b>${fmtSigned(ind.roll.last[1], 0)} ${ind.unit}</b></div>`;
   const meter = pct != null ? `<div class="meter" title="Son değer, son 5 yıldaki gözlemlerin %${pct}'inden yüksek veya eşit"><span>5 yıl</span><div class="track"><span class="tick" style="left:${pct}%"></span></div><span>%${pct}</span></div>` : "";
-  const badge = ind.stale ? `<span class="stale" title="Son çalıştırmada güncellenemedi; önceki değer gösteriliyor">eski veri</span>` : (ind.note ? `<span class="info" title="${ind.note.replace(/"/g,"&quot;")}">i</span>` : "");
+  const badge = (ind.stale ? `<span class="stale" title="Son çalıştırmada güncellenemedi; önceki değer gösteriliyor">eski veri</span>` : "") + infoBadge(ind);
   const unit = ind.unit === "TL" || ind.unit === "endeks" ? (ind.unit === "TL" ? "TL" : "") : ind.unit;
 
   if (ind.hero) {
     const m = DATA.indicators.tufe_aylik, c = DATA.indicators.tufe_ort12, b = DATA.indicators.beklenti_pka12;
     return `<div class="card hero" data-id="${ind.id}" role="button" tabindex="0" aria-pressed="false" aria-label="${ind.title}: geçmişi görmek için çevir"><div class="flip"><div class="face front">
-      <div class="lbl">${ind.title} · <span style="color:var(--ink-3)">${period(ld, ind.freq)}</span></div>
+      ${badge}
+      <div class="lbl">${ind.title} ·<span style="color:var(--ink-3)">${period(ld, ind.freq)}</span></div>
       <div class="valrow"><span class="val">${fmt(lv, 2)}</span><span class="unit">%</span></div>
       <div class="deltas"><span>Önceki aya göre ${deltaEl(ind, prevDiff)}</span><span>Bir yıl önce ${ind.year_ago ? fmt(ind.year_ago[1],2)+"%" : "–"} ${deltaEl(ind, yoyDiff)}</span></div>
       ${sparkline(ind.spark, 600, 120, {area:true})}
@@ -354,10 +411,14 @@ function render(){
     <section id="${s.id}"><h2>${s.title}</h2><div class="grid ${s.id==="manset"?"manset":""}">${byS[s.id].map(card).join("")}</div></section>`).join("");
   document.querySelectorAll(".card").forEach(el => {
     el.addEventListener("click", e => {
+      if (e.target.closest(".info")) { e.stopPropagation(); toggleInfo(el); return; }   // (i): açıklamayı aç/kapat, kartı çevirme
+      if (e.target.closest(".info-pop")) return;
+      if (el.classList.contains("info-open")) { toggleInfo(el, false); return; }      // açıkken karta dokunmak yalnızca kapatır
       if (e.target.closest(".seg, .bk-chart, .drag")) return;   // arka yüzdeki kontroller kartı çevirmesin
       flipCard(el);
     });
     el.addEventListener("keydown", e => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("info")) { e.preventDefault(); e.stopPropagation(); toggleInfo(el); return; }
       if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); flipCard(el); }
     });
   });
@@ -387,6 +448,15 @@ function render(){
   spy();
   document.querySelector("#navin .top").onclick = e => { e.preventDefault(); scrollTo({top: 0, behavior: "smooth"}); };
 }
+
+// ---------- (i) açıklama kutusu: dokununca açılır, karta tekrar dokununca ya da başka (i) açılınca kapanır ----------
+function toggleInfo(el, on){
+  if (on === undefined) on = !el.classList.contains("info-open");
+  if (on) document.querySelectorAll(".card.info-open").forEach(c => c !== el && toggleInfo(c, false));
+  el.classList.toggle("info-open", on);
+  const b = el.querySelector(".info"); if (b) b.setAttribute("aria-expanded", on);
+}
+document.addEventListener("click", e => { if (!e.target.closest(".card")) document.querySelectorAll(".card.info-open").forEach(c => toggleInfo(c, false)); });
 
 // ---------- kartın arka yüzü ----------
 async function getSeries(id){
@@ -494,7 +564,7 @@ function miniChart(el, ind, data, exp){
 }
 
 addEventListener("resize", () => document.querySelectorAll(".card.flipped").forEach(el => BACK[el.dataset.id] && drawBack(el)));
-addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".card.flipped").forEach(flipCard); });
+addEventListener("keydown", e => { if (e.key === "Escape") { document.querySelectorAll(".card.info-open").forEach(c => toggleInfo(c, false)); document.querySelectorAll(".card.flipped").forEach(flipCard); } });
 
 // ---------- yükleme ----------
 async function load(){
