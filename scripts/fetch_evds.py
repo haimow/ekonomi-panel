@@ -387,6 +387,34 @@ def fetch_sgk() -> dict[str, list[list]]:
     return _sgk_cache
 
 
+TMA_URL = "https://tma-turkey.org/wp-json/dkg/v1/data?years="
+
+
+def fetch_konkordato() -> list[list]:
+    """TMA Türkiye Konkordato Takip Platformu'nun grafik verisi (aylık konkordato ilan sayısı).
+    Henüz yayımlanmamış aylar 0 olarak gelir; son yılın sondaki sıfırları ve içinde bulunulan ay atılır."""
+    req = urllib.request.Request(TMA_URL, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        d = json.loads(r.read().decode("utf-8"))
+    series = d["series"]
+    if len(d.get("labels", [])) != 12:
+        raise RuntimeError("TMA verisi beklenen biçimde değil")
+    today = datetime.now(TZ).date()
+    rows = []
+    for y in sorted(series, key=int):
+        for i, v in enumerate(series[y]):
+            dt = date(int(y), i + 1, 1)
+            if (dt.year, dt.month) >= (today.year, today.month):
+                continue
+            rows.append([dt.isoformat(), float(v)])
+    last_year = max(series, key=int)
+    while rows and rows[-1][1] == 0 and rows[-1][0][:4] == last_year:
+        rows.pop()
+    if len(rows) < 24:
+        raise RuntimeError("TMA verisi yetersiz")
+    return rows
+
+
 def fetch_gold() -> list[list]:
     """Günlük ons altın ($). Önce Yahoo Finance (GC=F), olmazsa Stooq (XAU/USD)."""
     hdr = {"User-Agent": "Mozilla/5.0 (ekonomi-panel)", "Accept": "*/*"}
@@ -550,6 +578,10 @@ def main() -> int:
                     rows = merge_history(json.loads(prev_file.read_text(encoding="utf-8")), rows)
             if rows is None and ind.get("market") == "sgk":
                 rows = fetch_sgk()[ind["field"]]
+            if rows is None and ind.get("market") == "konkordato":
+                rows = fetch_konkordato()
+                if ind.get("sum12"):
+                    rows = rolling_sum(rows, 12)
             if rows is None and ind.get("market") == "gold":
                 rows = fetch_gold()
             if rows is None:
