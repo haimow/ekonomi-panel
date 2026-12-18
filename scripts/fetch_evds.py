@@ -37,7 +37,7 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def http_get(url: str, key: str | None, retries: int = 3, timeout: int = 40):
+def http_get(url: str, key: str | None, retries: int = 3, timeout: int = 25):
     headers = {"User-Agent": "ekonomi-panel/1.0 (github actions)", "Accept": "application/json"}
     if key:
         headers["key"] = key
@@ -560,6 +560,39 @@ def fetch_calendar(key: str, groups: set[str]) -> list[dict]:
     return uniq[:60]
 
 
+import threading
+
+RUN_BUDGET = 420  # saniye: tüm veri çekimi için üst sınır (iş akışının 15 dk sınırının çok altında)
+EXTERNAL_DEADLINE = 90  # saniye: EVDS dışı kaynakların hepsi için toplam üst sınır
+_ext_jobs: dict[str, dict] = {}
+
+
+def start_external(name: str, fn) -> None:
+    """Yavaş/erişilemez olabilecek dış kaynağı arka planda (daemon iş parçacığı) başlatır.
+    Takılan bir bağlantı (DNS dahil) iş akışını bekletmez; program çıkışında da beklenmez."""
+    job = {"done": threading.Event(), "result": None, "error": None}
+
+    def run():
+        try:
+            job["result"] = fn()
+        except Exception as e:
+            job["error"] = e
+        finally:
+            job["done"].set()
+    _ext_jobs[name] = job
+    threading.Thread(target=run, daemon=True).start()
+
+
+def wait_external(name: str, t0: float):
+    job = _ext_jobs[name]
+    left = max(0.0, t0 + EXTERNAL_DEADLINE - time.monotonic())
+    if not job["done"].wait(left):
+        raise RuntimeError(f"{name} kaynağı {EXTERNAL_DEADLINE} sn içinde yanıt vermedi; atlandı")
+    if job["error"]:
+        raise job["error"]
+    return job["result"]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="yalnızca kontrol et, dosya yazma")
@@ -583,9 +616,22 @@ def main() -> int:
     except Exception as e:
         log(f"     sonraki PPK tarihi okunamadı: {e}")
 
+    t_ext = time.monotonic()
+    markets = {i.get("market") for i in inds}
+    for name, fn in (("riskmerkezi", fetch_riskmerkezi), ("sgk", fetch_sgk), ("konkordato", fetch_konkordato)):
+        if name in markets:
+            start_external(name, fn)
+
+    t_run = time.monotonic()
     for ind in inds:
         if ind.get("derived"):
             continue
+        if time.monotonic() - t_run > RUN_BUDGET:
+            # Süre aşıldıysa kalan seriler atlanır (son değerleri korunur) ki veri yine de kaydedilsin.
+            errors[ind["id"]] = f"toplam süre sınırı ({RUN_BUDGET} sn) aşıldı; atlandı"
+            log(f"ATLA {ind['id']:<16} süre sınırı")
+            continue
+        t_ind = time.monotonic()
         try:
             rows = None
             if ind.get("tcmb_policy"):
@@ -597,14 +643,14 @@ def main() -> int:
                 except Exception as e:
                     log(f"     TCMB faiz tablosu okunamadı ({e}); EVDS aylık serisi kullanılıyor")
             if rows is None and ind.get("market") == "riskmerkezi":
-                rows = fetch_riskmerkezi()[ind["field"]]
+                rows = wait_external("riskmerkezi", t_ext)[ind["field"]]
                 prev_file = OUT / "series" / f"{ind['id']}.json"
                 if prev_file.exists():
                     rows = merge_history(json.loads(prev_file.read_text(encoding="utf-8")), rows)
             if rows is None and ind.get("market") == "sgk":
-                rows = fetch_sgk()[ind["field"]]
+                rows = wait_external("sgk", t_ext)[ind["field"]]
             if rows is None and ind.get("market") == "konkordato":
-                rows = fetch_konkordato()
+                rows = wait_external("konkordato", t_ext)
                 if ind.get("sum12"):
                     rows = rolling_sum(rows, 12)
             if rows is None and ind.get("market") == "gold":
@@ -614,6 +660,7 @@ def main() -> int:
             if ind.get("manual_override"):
                 rows = merge_manual(rows, manual.get(ind["manual_override"], []))
             raw[ind["id"]] = rows
+            log(f"     ({time.monotonic() - t_ind:.1f} sn)")
             log(f"OK   {ind['id']:<16} {ind.get('code', ind.get('market', '')):<24} son={rows[-1]}  n={len(rows)}")
         except Exception as e:
             errors[ind["id"]] = str(e)
