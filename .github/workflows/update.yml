@@ -6,6 +6,8 @@ on:
     - cron: "17 7 * * 1-5"   # 10:17 TR — TÜİK ve TCMB'nin 10:00 açıklamalarından sonra
     - cron: "52 12 * * 1-5"  # 15:52 TR — günlük kurlar ve 14:30 haftalık açıklamalardan sonra
     - cron: "43 15 * * 5"    # Cuma 18:43 TR — haftalık serilerin son kontrolü
+    - cron: "23 9 * * 1-5"   # 12:23 TR — yedek: GitHub zamanlanmış çalışmaları geciktirip atlayabiliyor
+    - cron: "11 18 * * 1-5"  # 21:11 TR — yedek, günün son kontrolü
   workflow_dispatch: {}      # Actions sekmesinden elle çalıştırma
 
 permissions:
