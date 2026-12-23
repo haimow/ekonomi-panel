@@ -562,6 +562,7 @@ def fetch_calendar(key: str, groups: set[str]) -> list[dict]:
 
 import threading
 
+EVDS_FAIL_LIMIT = 3  # art arda bu kadar EVDS serisi bağlantı hatası verirse kalan EVDS serileri atlanır
 RUN_BUDGET = 420  # saniye: tüm veri çekimi için üst sınır (iş akışının 15 dk sınırının çok altında)
 EXTERNAL_DEADLINE = 90  # saniye: EVDS dışı kaynakların hepsi için toplam üst sınır
 _ext_jobs: dict[str, dict] = {}
@@ -623,8 +624,15 @@ def main() -> int:
             start_external(name, fn)
 
     t_run = time.monotonic()
+    evds_fail = 0  # art arda başarısız EVDS serisi sayısı
     for ind in inds:
         if ind.get("derived"):
+            continue
+        is_evds = not ind.get("market") and not ind.get("tcmb_policy")
+        if is_evds and evds_fail >= EVDS_FAIL_LIMIT:
+            # EVDS yanıt vermiyorsa her seride ~90 sn beklemek yerine kalanlar atlanır (son değerleri korunur).
+            errors[ind["id"]] = f"EVDS art arda {EVDS_FAIL_LIMIT} seride yanıt vermedi; atlandı"
+            log(f"ATLA {ind['id']:<16} EVDS yanıt vermiyor")
             continue
         if time.monotonic() - t_run > RUN_BUDGET:
             # Süre aşıldıysa kalan seriler atlanır (son değerleri korunur) ki veri yine de kaydedilsin.
@@ -660,10 +668,14 @@ def main() -> int:
             if ind.get("manual_override"):
                 rows = merge_manual(rows, manual.get(ind["manual_override"], []))
             raw[ind["id"]] = rows
+            if is_evds:
+                evds_fail = 0
             log(f"     ({time.monotonic() - t_ind:.1f} sn)")
             log(f"OK   {ind['id']:<16} {ind.get('code', ind.get('market', '')):<24} son={rows[-1]}  n={len(rows)}")
         except Exception as e:
             errors[ind["id"]] = str(e)
+            if is_evds and not str(e).startswith("HTTP 4"):
+                evds_fail += 1  # 4xx seriye özgüdür (ör. kod değişmiş); bağlantı sorunu sayılmaz
             log(f"HATA {ind['id']:<16} {ind.get('code','')}: {e}")
         time.sleep(0.4)  # EVDS'ye nazik davran
 
@@ -708,9 +720,12 @@ def main() -> int:
 
     # Önceki başarılı veriyi koru: bir seri bugün çekilemezse eski dosya kalır.
     prev_latest = {}
+    prev_calendar = []
     if (OUT / "latest.json").exists():
         try:
-            prev_latest = json.loads((OUT / "latest.json").read_text(encoding="utf-8")).get("indicators", {})
+            prev_doc = json.loads((OUT / "latest.json").read_text(encoding="utf-8"))
+            prev_latest = prev_doc.get("indicators", {})
+            prev_calendar = prev_doc.get("calendar", [])
         except Exception:
             pass
 
@@ -728,7 +743,10 @@ def main() -> int:
             latest[ind["id"]] = {**prev_latest[ind["id"]], "stale": True}
 
     groups = {i["datagroup"] for i in inds if i.get("datagroup")}
-    calendar = fetch_calendar(key, groups)
+    if evds_fail >= EVDS_FAIL_LIMIT:
+        calendar = prev_calendar  # EVDS kapalıyken takvim de çekilmez; önceki takvim korunur
+    else:
+        calendar = fetch_calendar(key, groups)
     if policy_info.get("next_meeting"):
         calendar.append({"tarih": policy_info["next_meeting"] + " 14:00", "ad": "PPK faiz kararı", "donem": "Para Politikası Kurulu",
                          "datagroup": "ppk", "panelde": True})
