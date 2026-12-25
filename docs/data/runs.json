@@ -153,5 +153,13 @@
 "sgk_karsilama": "Remote end closed connection without response",
 "sgk_denge": "Remote end closed connection without response"
 }
+},
+{
+"t": "2026-12-25T19:45+03:00",
+"ok": 62,
+"errors": {
+"konkordato_12a": "<urlopen error timed out>",
+"konkordato_ay": "<urlopen error timed out>"
+}
 }
 ]
