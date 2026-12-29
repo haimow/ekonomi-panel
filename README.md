@@ -32,6 +32,7 @@ docs/data/               Çekilen veriler (iş akışı yazar; git geçmişi rev
 Elle yapılması gereken düzenli bir iş yok.
 
 - **Politika faizi:** Her çalıştırmada TCMB'nin "1 Hafta Repo" tablosundan okunur. Sonraki PPK tarihi TCMB ana sayfasından alınır ve takvim şeridine eklenir. TCMB sayfasına ulaşılamazsa EVDS'deki aylık seri (BIS derlemesi) yedek olarak kullanılır.
+- **2027 takvimi:** Üst köşedeki "2027 Takvimi" düğmesi `docs/takvim-2027.json` dosyasını okur; robot bu dosyaya dokunmaz. Bir tarih değişirse ilgili satırı elle düzelt. Günü belli olmayan kayıtlar `belirsiz` listesindedir; gün açıklanınca `olaylar` listesine taşı.
 - **Yeni gösterge:** `config/indicators.json` dosyasına bir satır ekle. Seri kodunu bulmak için EVDS 3'te seriyi aç; kod, seri bilgisinde yer alır.
 - **Hata takibi:** Panelin üst köşesi güncellenemeyen serileri gösterir. Ayrıntılar `docs/data/runs.json` dosyasında ve Actions günlüklerinde bulunur. Bir seri çekilemezse paneldeki son değeri korunur ve kartta "eski veri" etiketi görünür.
 - **Birimler:** HMB serileri (bütçe, iç borç) EVDS'de bin TL olarak gelir; panelde milyar TL gösterilir.
